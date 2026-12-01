@@ -118,7 +118,7 @@
 	# on 403 it serves /403.html; on 200 the request falls through to the proxy.
 	handle {
 		import matrix_gate "status-viewers"
-		reverse_proxy status-api:5001
+		reverse_proxy prometheus:9090
 	}
 
 	# Error pages: only 401/403/404 have static pages in the Homepage bundle.
@@ -180,7 +180,7 @@
 	# Gated so INT-STA-06 (protected status access) is exercised on localhost.
 	handle_path /api/status/* {
 		import matrix_gate "status-viewers"
-		reverse_proxy status-api:5001
+		reverse_proxy prometheus:9090
 	}
 
 	# Everything else requires room membership. Strip any client-supplied

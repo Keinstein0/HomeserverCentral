@@ -6,7 +6,6 @@ name: Build & Publish Images
 # succeeds on a push to main. Builds the three deployable images and pushes
 # them to GitHub Container Registry:
 #   - ghcr.io/keinstein0/homepage             (Homepage/Dockerfile.prod)
-#   - ghcr.io/keinstein0/status-api           (StatusAPI/Dockerfile)
 #   - ghcr.io/keinstein0/matrix-auth-gateway  (AuthService/Dockerfile)
 #
 # Images are private for now; the homeserver pulls them with a
@@ -75,21 +74,6 @@ jobs:
           cache-to: type=gha,scope=homepage,mode=max
 
       # -------------------------------------------------------------------
-      # Status API (Go; repo-root context, Dockerfile copies StatusAPI/)
-      # -------------------------------------------------------------------
-      - name: Build & push status-api
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: ./StatusAPI/Dockerfile
-          push: true
-          tags: |
-            ${{ env.REGISTRY }}/${{ steps.names.outputs.owner }}/status-api:latest
-            ${{ env.REGISTRY }}/${{ steps.names.outputs.owner }}/status-api:${{ steps.names.outputs.sha_tag }}
-          cache-from: type=gha,scope=status-api
-          cache-to: type=gha,scope=status-api,mode=max
-
-      # -------------------------------------------------------------------
       # Matrix Auth Gateway (Flask)
       # -------------------------------------------------------------------
       - name: Build & push matrix-auth-gateway
@@ -109,6 +93,5 @@ jobs:
           echo "### Published images (commit ${{ github.event.workflow_run.head_sha }})" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           echo "${{ env.REGISTRY }}/${{ steps.names.outputs.owner }}/homepage:latest" >> "$GITHUB_STEP_SUMMARY"
-          echo "${{ env.REGISTRY }}/${{ steps.names.outputs.owner }}/status-api:latest" >> "$GITHUB_STEP_SUMMARY"
           echo "${{ env.REGISTRY }}/${{ steps.names.outputs.owner }}/matrix-auth-gateway:latest" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"

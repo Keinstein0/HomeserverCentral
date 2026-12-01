@@ -34,7 +34,7 @@ def test_int_cad_02_public_static_assets(stack):
 # INT-CAD-03: Forward Auth Redirection (protected route without session)
 def test_int_cad_03_forward_auth_redirect(stack):
     resp = requests.get(
-        f"{CADDY_URL}/api/status/services",
+        f"{CADDY_URL}/api/status/-/healthy",
         timeout=10,
         allow_redirects=False,
     )

@@ -30,35 +30,30 @@ services:
     restart: unless-stopped
 
   # ============================================================
-  # Status API - System Status Monitoring
+  # Prometheus - Metrics & Monitoring
   # ============================================================
-  # Lightweight Go microservice for checking service health.
-  # See: StatusAPI/designfile.md for architecture details
-  status-api:
-    build:
-      context: .
-      dockerfile: StatusAPI/Dockerfile
-    container_name: ${COMPOSE_PROJECT_NAME:-homeserver}_status-api
+  # Replaces the former custom status-api service. Pulls the
+  # official image from Docker Hub; config is mounted from
+  # Prometheus/prometheus.yml (see that file for scrape targets).
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: ${COMPOSE_PROJECT_NAME:-homeserver}_prometheus
     ports:
-      - "5001:5001"
-    environment:
-      - PORT=5001
-      - CACHE_TTL_SECONDS=${CACHE_TTL_SECONDS:-10}
-      - AUTH_SERVICE_URL=http://matrix-auth-gateway:5000
-      - HOMESERVER_URL=${HOMESERVER_URL:-http://tuwunel:8008}
-      - HOMEPAGE_URL=http://homepage:80
-      - CADDY_URL=http://caddy
+      - "9090:9090"
+    volumes:
+      - ./Prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:5001/healthz"]
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9090/-/healthy"]
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 5s
+      start_period: 10s
     networks:
       - homeserver_internal
-    depends_on:
-      matrix-auth-gateway:
-        condition: service_healthy
     restart: unless-stopped
 
   # ============================================================
@@ -221,3 +216,4 @@ volumes:
   homepage_node_modules:
   caddy_data:
   caddy_config:
+  prometheus_data:
