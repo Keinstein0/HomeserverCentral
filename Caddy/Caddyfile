@@ -8,6 +8,7 @@
 	#     default-with-redirects behavior is only available by omitting this
 	#     directive, which can't be expressed through env substitution.)
 	auto_https {$AUTO_HTTPS:disable_redirects}
+	admin :2019
 }
 
 # Reusable Matrix Forward Auth Snippet (For protected routes)

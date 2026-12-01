@@ -72,6 +72,17 @@ services:
       - homeserver_internal
     restart: unless-stopped
 
+  homepage-exporter:
+    image: nginx/nginx-prometheus-exporter:latest
+    container_name: ${COMPOSE_PROJECT_NAME:-homeserver}_homepage-exporter
+    command:
+      - "--nginx.scrape-uri=http://homepage:8080/stub_status"
+    networks:
+      - homeserver_internal
+    depends_on:
+      - homepage
+    restart: unless-stopped
+
   # ============================================================
   # Homepage Dev - Svelte/Vite live-reload server (dev profile)
   # ============================================================
@@ -206,6 +217,7 @@ services:
         aliases:
           - tuwunel
     profiles:
+      - dev
       - test
 
 networks:

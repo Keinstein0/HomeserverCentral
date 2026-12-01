@@ -68,6 +68,17 @@ services:
       - homeserver_internal
     restart: unless-stopped
 
+  homepage-exporter:
+    image: nginx/nginx-prometheus-exporter:latest
+    container_name: homeserver_homepage-exporter
+    command:
+      - "--nginx.scrape-uri=http://homepage:8080/stub_status"
+    networks:
+      - homeserver_internal
+    depends_on:
+      - homepage
+    restart: unless-stopped
+
   # ============================================================
   # Matrix Auth Gateway (GHCR)
   # ============================================================

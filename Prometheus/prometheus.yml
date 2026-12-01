@@ -8,16 +8,21 @@ scrape_configs:
       - targets: ["localhost:9090"]
 
   - job_name: "matrix-auth-gateway"
-    metrics_path: /healthz
+    metrics_path: /metrics
     static_configs:
       - targets: ["matrix-auth-gateway:5000"]
 
   - job_name: "homepage"
-    metrics_path: /
+    metrics_path: /metrics
     static_configs:
-      - targets: ["homepage:80"]
+      - targets: ["homepage-exporter:9113"]
 
   - job_name: "caddy"
-    metrics_path: /login.html
+    metrics_path: /metrics
     static_configs:
-      - targets: ["caddy:80"]
+      - targets: ["caddy:2019"]
+
+  - job_name: "tuwunel"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["tuwunel:8008"]
