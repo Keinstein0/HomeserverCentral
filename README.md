@@ -2,19 +2,19 @@
 
 A self-hosted homeserver stack built around a **Matrix homeserver (tuwunel)**, with
 a **Matrix room-membership authentication gateway** protecting routes behind a
-**Caddy** reverse proxy, a **SvelteKit static homepage**, and a **Go-based Status
-API** for service health monitoring — all wired into an automated
+**Caddy** reverse proxy, a **SvelteKit static homepage**, and **Prometheus**
+for service metrics & monitoring — all wired into an automated
 **GitHub Actions CI/CD pipeline** with zero-downtime deploys.
 
 ```
-                          ┌──────────────────────────────────────────┐
-   Browser ──HTTPS──▶     │                Caddy (:443)              │
-                          │  matrix.keinstein0.ch  → tuwunel:8008    │
-                          │  status.keinstein0.ch  → status-api:5001 │
-                          │  www.keinstein0.ch     → homepage:80     │
-                          │        └── forward_auth ──▶              │
-                          │        matrix-auth-gateway:5000 /verify  │
-                          └──────────────────────────────────────────┘
+                          ┌───────────────────────────────────────────┐
+   Browser ──HTTPS──▶     │                Caddy (:443)               │
+                          │  matrix.keinstein0.ch  → tuwunel:8008     │
+                          │  status.keinstein0.ch  → prometheus:9090  │
+                          │  www.keinstein0.ch     → homepage:80      │
+                          │        └── forward_auth ──▶               │
+                          │        matrix-auth-gateway:5000 /verify   │
+                          └───────────────────────────────────────────┘
 ```
 
 ## Architecture Overview
@@ -22,7 +22,7 @@ API** for service health monitoring — all wired into an automated
 | Component | What it does | Location | Stack |
 |---|---|---|---|
 | **Matrix Auth Gateway** | Headless auth service. Validates user credentials against the Matrix homeserver, issues signed session cookies, and exposes `/verify` for Caddy's `forward_auth`. Access is granted based on **Matrix room membership** checked by a plain, unprivileged bot account. | `AuthService/` | Python 3.12 / Flask / gunicorn |
-| **Status API** | Monitors the health of all services (Auth Gateway, tuwunel, Homepage, Caddy). Standard-library-only Go microservice with lazy TTL caching + singleflight stampede prevention. | `StatusAPI/` | Go 1.24 (stdlib only) |
+| **Prometheus** | Scrapes metrics and monitors service health across the stack. | `Prometheus/` | `prom/prometheus:latest` |
 | **Homepage** | SvelteKit static frontend. Also serves the shared auth pages (`login.html`, `403.html`, `404.html`) for all virtual hosts (micro-frontend pattern). | `Homepage/` | SvelteKit 2 / Vite 5 / Vitest |
 | **Caddy** | Reverse proxy and TLS termination. Routes three virtual hosts, applies `forward_auth` Matrix gates to protected routes, serves Matrix well-known delegation, and proxies the deploy webhook. | `Caddy/Caddyfile` | Caddy 2.11 |
 | **tuwunel** | The Matrix homeserver itself. Runs as a *separate* compose project and joins the `proxy-net` Docker network via `docker network connect` — not managed by this repo. | external | tuwunel (Synapse-compatible) |
@@ -44,7 +44,8 @@ The bot only ever sees membership of rooms it has been invited into and joined �
 ```
 HomeserverCentral/
 ├── AuthService/           # Matrix Auth Gateway (Flask) + unit tests (pytest)
-├── StatusAPI/             # Status API (Go) + unit tests; designfile.md = architecture doc
+├── Prometheus/            # Prometheus scrape configuration (prometheus.yml)
+├── StatusAPI/             # Legacy Go Status API (deprecated, pending removal)
 ├── Homepage/              # SvelteKit frontend + Vitest tests + static auth/error pages
 ├── Caddy/                 # Caddyfile with matrix_gate forward_auth snippets
 ├── tests/
@@ -70,7 +71,7 @@ HomeserverCentral/
 | Host | Purpose | Auth |
 |---|---|---|
 | `matrix.keinstein0.ch` | Matrix client + federation traffic → `tuwunel:8008`; `.well-known/matrix/*` discovery | none (Matrix API) |
-| `status.keinstein0.ch` | Status API UI/JSON → `status-api:5001` | gated: room `status-viewers` |
+| `status.keinstein0.ch` | Prometheus UI/API → `prometheus:9090` | gated: room `status-viewers` |
 | `www.keinstein0.ch` | Public homepage → `homepage:80`; also hosts `POST /webhook/deploy` (deploy trigger, HMAC-signed) and `POST /login` / `GET /logout` auth endpoints | homepage public; `/api/status/*` gated |
 
 ## Development Setup
@@ -78,7 +79,7 @@ HomeserverCentral/
 ### Prerequisites
 
 - Docker + Docker Compose
-- Go 1.24, Python 3.12, Node.js 24 (for running unit tests locally — or just use `scripts/ci.sh`)
+- Python 3.12, Node.js 24 (for running unit tests locally — or just use `scripts/ci.sh`)
 
 ### 1. Environment
 
@@ -106,7 +107,7 @@ cp .env.example .env
 docker compose --env-file .env up -d
 ```
 
-- `matrix-auth-gateway` on `:5000`, `status-api` on `:5001`
+- `matrix-auth-gateway` on `:5000`, `prometheus` on `:9090`
 - `homepage` serves the compiled SvelteKit bundle via nginx
 - Caddy serves `http://localhost` (site labels are env-substituted, `AUTO_HTTPS=off`)
 
@@ -116,7 +117,7 @@ docker compose --env-file .env up -d
 docker compose -f docker-compose.prod.yml --env-file .env up -d
 ```
 
-Pulls pre-built images (`ghcr.io/keinstein0/{homepage,status-api,matrix-auth-gateway}:latest`) plus `caddy:2.11`, attaches to the external `proxy-net` network shared with the tuwunel homeserver container, and enables auto-HTTPS for the `*.keinstein0.ch` hosts.
+Pulls pre-built images (`ghcr.io/keinstein0/{homepage,matrix-auth-gateway}:latest`), `prom/prometheus:latest`, and `caddy:2.11`, attaches to the external `proxy-net` network shared with the tuwunel homeserver container, and enables auto-HTTPS for the `*.keinstein0.ch` hosts.
 
 ### 4. Homepage live-reload (optional dev profile)
 
@@ -131,9 +132,6 @@ Vite dev server on `:5173`, preview on `:4173`, source bind-mounted from `./Home
 ```bash
 # Auth Service (Flask/gunicorn)
 cd AuthService && pip install -r requirements.txt && python app.py   # :5000
-
-# Status API (Go)
-cd StatusAPI && go build ./cmd/statusapi && PORT=5001 ./statusapi    # :5001
 
 # Homepage (SvelteKit dev server)
 cd Homepage && npm install && npm run dev                            # :5173

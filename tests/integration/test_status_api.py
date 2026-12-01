@@ -70,5 +70,5 @@ def test_int_prm_05_protected_status_access(stack):
         allow_redirects=False,
     )
     assert resp2.status_code == 200
-    assert "ready" in resp2.text.lower()
+    assert "healthy" in resp2.text.lower()
 
