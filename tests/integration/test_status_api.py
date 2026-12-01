@@ -5,6 +5,8 @@ Replaces the former INT-STA-* tests that targeted the custom status-api
 service (which has been replaced by the official prom/prometheus container).
 """
 
+import time
+
 import requests
 
 from conftest import (
@@ -28,14 +30,23 @@ def test_int_prm_02_readiness(stack):
 
 # INT-PRM-03: Query API
 def test_int_prm_03_query_api(stack):
-    resp = requests.get(
-        f"{PROMETHEUS_URL}/api/v1/query", params={"query": "up"}, timeout=10
-    )
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["status"] == "success"
+    # scrape_interval is 60s, so Prometheus may not have completed its first
+    # scrape immediately after startup.
+    deadline = time.monotonic() + 70
+    results = []
+    while time.monotonic() < deadline:
+        resp = requests.get(
+            f"{PROMETHEUS_URL}/api/v1/query", params={"query": "up"}, timeout=10
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["status"] == "success"
+        results = data["data"]["result"]
+        if len(results) > 0:
+            break
+        time.sleep(2)
     # Prometheus always reports its own `up` metric.
-    assert len(data["data"]["result"]) > 0
+    assert len(results) > 0
 
 
 # INT-PRM-04: Targets API (scrape targets registered)
