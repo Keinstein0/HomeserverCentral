@@ -30,7 +30,7 @@ CADDY_MATRIX_URL = "http://matrix.keinstein0.ch"  # Matrix client + S2S vhost
 CADDY_STATUS_URL = "http://status.keinstein0.ch"  # Gated status UI vhost
 CADDY_WWW_URL = "http://www.keinstein0.ch"        # Homepage + /api/status vhost
 GATEWAY_URL = "http://matrix-auth-gateway:5000"   # direct to the gateway
-STATUS_API_URL = "http://status-api:5001"         # direct to the Status API
+PROMETHEUS_URL = "http://prometheus:9090"         # direct to Prometheus
 MOCK_URL = "http://tuwunel:8008"                  # direct to the mock homeserver
 
 # Back-compat alias: most Caddy-fronted scenarios run through the www vhost.
@@ -69,7 +69,7 @@ def stack():
     """Wait for the compose stack (started by the caller) to be ready."""
     _wait_for(f"{MOCK_URL}/_matrix/client/versions", timeout=120)
     _wait_for(f"{GATEWAY_URL}/healthz", timeout=120)
-    _wait_for(f"{STATUS_API_URL}/healthz", timeout=120)
+    _wait_for(f"{PROMETHEUS_URL}/-/healthy", timeout=120)
     # The matrix vhost serves client + S2S discovery; /login.html on www
     # depends on the homepage-build one-shot having populated static_build.
     _wait_for(f"{CADDY_MATRIX_URL}/.well-known/matrix/client", timeout=120)

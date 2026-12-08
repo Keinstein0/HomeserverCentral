@@ -14,7 +14,7 @@ Before running automated unit and integration test suites, the following configu
 2. **Local HTTP-friendly Redirects**:
    In the `(matrix_gate)` snippet, change the hardcoded `https://{host}/login.html...` redirect to a scheme-aware or relative redirect (`/login.html?redirect={http.request.orig_uri}&room={args[0]}`). This prevents connection timeouts when running automated tests locally over plain HTTP (`http://localhost` with `AUTO_HTTPS=off`).
 3. **Local Route for Status Testing**:
-   Ensure a local path (such as `handle /api/status/*` or `status.localhost`) is mapped to `status-api:5001` so test runners can execute integration requests against `localhost` without requiring custom DNS overrides.
+   Ensure a local path (such as `handle /api/status/*` or `status.localhost`) is mapped to `prometheus:9090` so test runners can execute integration requests against `localhost` without requiring custom DNS overrides.
 4. **Static Auth & Error Pages**:
    Ensure `login.html`, `403.html`, and `404.html` exist in `Homepage/static` so forward_auth error and redirect handlers resolve valid HTML pages.
 
@@ -103,7 +103,7 @@ Integration tests spin up the containerized stack using `docker compose --profil
 | Scenario ID | Component / Area | Test Scenario | Description / Verification | Expected Result |
 |---|---|---|---|---|
 | **INT-CAD-01** | Caddy | Ingress & Startup Health | Verify Caddy parses Caddyfile and starts without syntax errors. Probe `GET /_matrix/client/.well-known/matrix/client`. | HTTP 200 OK with valid Matrix discovery JSON payload. |
-| **INT-CAD-02** | Caddy | Public Static Assets | Request public files (`/login.html`, `/assets/*`). | HTTP 200 OK; no forward_auth redirection triggered. |
+| **INT-CAD-02** | Caddy | Public Static Assets | Request public files (`/login.html`, `/auth-assets/*`). | HTTP 200 OK; no forward_auth redirection triggered. |
 | **INT-CAD-03** | Caddy | Forward Auth Redirection | Request a protected route without session cookies (e.g. `/` or protected `/status`). | HTTP 302 Redirect to `/login.html?redirect=...`. |
 | **INT-CAD-04** | Caddy | Header Security | Inspect response headers from Caddy on `localhost`. | `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Server` header stripped. |
 | **INT-AUT-01** | Auth Gateway | Gateway Self-Health | Probe `GET http://matrix-auth-gateway:5000/healthz` (or via Caddy `/healthz` if mapped). | HTTP 200 OK; response status `"ok"`. |
@@ -111,15 +111,14 @@ Integration tests spin up the containerized stack using `docker compose --profil
 | **INT-AUT-03** | Auth Gateway | Invalid Credentials | `POST /login` with incorrect password or invalid username. | HTTP 302 redirect to `/login.html?error=1` (or 401/403); no session cookie issued. |
 | **INT-AUT-04** | Auth Gateway | Unauthorized Member (403) | Attempt access to protected route with session of a user NOT in the required room. | Forward auth returns HTTP 403 Forbidden; Caddy displays `403.html`. |
 | **INT-AUT-05** | Auth Gateway | Logout Flow | `GET /logout` with an active session cookie. | Session invalidated in gateway; `Set-Cookie` expired; subsequent protected requests redirect to `/login.html`. |
-| **INT-STA-01** | Status API | Service Self-Health | Probe `GET http://localhost:5001/healthz`. | HTTP 200 OK; status indicates Status API is running. |
-| **INT-STA-02** | Status API | Service Discovery | Probe `GET /services` on Status API. | HTTP 200 OK; returns array of registered service IDs (`auth-gateway`, `tuwunel`, `homepage`, `caddy`). |
-| **INT-STA-03** | Status API | Live Status Probe (Healthy) | Probe `GET /services/auth-gateway` and `GET /services/tuwunel` with mock running. | HTTP 200 OK; `"status": "UP"` with recorded response time. |
-| **INT-STA-04** | Status API | Live Status Probe (Degraded/Down) | Temporarily simulate downstream failure on mock homeserver and query `GET /services/tuwunel`. | HTTP 200 OK; `"status": "DOWN"` or `"DEGRADED"`. |
-| **INT-STA-05** | Status API | Cache Buffer & Burst Protection | Send 10 concurrent requests to `/services/auth-gateway` within TTL buffer window ($N$ seconds). | All requests return identical cached `last_checked` timestamp; downstream service pinged only once. |
-| **INT-STA-06** | Status API | Protected Status Access | Attempt to access Status API through Caddy protected route without login cookie. | HTTP 302 Redirect to `/login.html`. Access granted with valid session cookie. |
+| **INT-PRM-01** | Prometheus | Service Self-Health | Probe `GET http://prometheus:9090/-/healthy`. | HTTP 200 OK; Prometheus reports healthy. |
+| **INT-PRM-02** | Prometheus | Service Readiness | Probe `GET http://prometheus:9090/-/ready`. | HTTP 200 OK; Prometheus reports ready. |
+| **INT-PRM-03** | Prometheus | Query API | Query `GET /api/v1/query?query=up` on Prometheus. | HTTP 200 OK; `"status": "success"` with non-empty `result`. |
+| **INT-PRM-04** | Prometheus | Targets API | Query `GET /api/v1/targets` on Prometheus. | HTTP 200 OK; `"status": "success"` with `prometheus` job in `activeTargets`. |
+| **INT-PRM-05** | Prometheus | Protected Status Access | Attempt to access Prometheus through Caddy protected route (`/api/status/-/healthy`) without login cookie. | HTTP 302 Redirect to `/login.html`. Access granted (HTTP 200 OK) with valid session cookie. |
 | **INT-HOM-01** | Homepage | Static Build Delivery | Caddy serves static production build of Homepage from `/apps/homepage`. | HTTP 200 OK for `index.html`; static assets load with correct MIME types (`text/html`, `application/javascript`). |
 | **INT-CMP-01** | Docker Compose | Compose Config Validation | Run `docker compose config` and `docker compose --profile test config`. | Configuration validates with exit code 0; volume/network references resolve cleanly. |
-| **INT-CMP-02** | Docker Compose | Healthcheck Cascading | Verify startup order: `caddy` and `status-api` wait until `matrix-auth-gateway` reports `healthy`. | Services transition to `healthy` state without restarting or crashing. |
+| **INT-CMP-02** | Docker Compose | Healthcheck Cascading | Verify startup order: `caddy` waits until `matrix-auth-gateway` reports `healthy`, and `prometheus` reports `healthy`. | Services transition to `healthy` state without restarting or crashing. |
 
 ---
 
@@ -127,11 +126,9 @@ Integration tests spin up the containerized stack using `docker compose --profil
 
 ### Automated CI Pipeline Sequence
 1. **Lint & Static Analysis**:
-   - `golangci-lint` (Status API)
    - `flake8` / `black` (Auth Service)
    - `svelte-check` / `eslint` (Homepage)
 2. **Run Unit Tests**:
-   - Go unit tests (`go test -v -race ./...`)
    - Python unit tests (`pytest`)
    - SvelteKit tests (`vitest run`)
 3. **Build & Spin Up Test Containers**:
@@ -139,7 +136,7 @@ Integration tests spin up the containerized stack using `docker compose --profil
    docker compose --profile test up -d --build
    ```
 4. **Wait for Healthchecks**:
-   Poll container health until `matrix-auth-gateway`, `status-api`, and `caddy` are all healthy.
+   Poll container health until `matrix-auth-gateway`, `prometheus`, and `caddy` are all healthy.
 5. **Run Integration Suite**:
    Execute integration test script (using `pytest` or Go test runner) asserting scenarios `INT-CAD-01` through `INT-CMP-02`.
 6. **Teardown**:

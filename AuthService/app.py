@@ -48,11 +48,13 @@ from urllib.parse import quote
 import requests
 from flask import Flask, make_response, redirect, request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
+from prometheus_flask_exporter import PrometheusMetrics
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("matrix-auth-gateway")
 
 app = Flask(__name__)
+metrics = PrometheusMetrics(app, path="/metrics")
 
 HOMESERVER_URL = os.environ.get("HOMESERVER_URL", "http://tuwunel:8008").rstrip("/")
 BOT_ACCESS_TOKEN = os.environ["BOT_ACCESS_TOKEN"]  # required - fail fast if missing

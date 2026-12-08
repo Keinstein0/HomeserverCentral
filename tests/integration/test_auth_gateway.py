@@ -47,7 +47,7 @@ def test_int_aut_04_unauthorized_member_403(stack):
 
     # Access a protected route through Caddy with bob's session.
     resp = requests.get(
-        f"{CADDY_URL}/api/status/services",
+        f"{CADDY_URL}/api/status/-/healthy",
         headers=auth_headers(bob_cookie),
         timeout=10,
         allow_redirects=False,
@@ -79,7 +79,7 @@ def test_int_aut_05_logout_flow(stack):
 
     # Subsequent protected request with the old cookie must redirect to login.
     resp2 = requests.get(
-        f"{CADDY_URL}/api/status/services",
+        f"{CADDY_URL}/api/status/-/healthy",
         headers=auth_headers(alice_cookie),
         timeout=10,
         allow_redirects=False,

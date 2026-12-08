@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sign in</title>
-  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/auth-assets/style.css">
 </head>
 <body>
   <div class="page">
@@ -35,9 +35,9 @@
 
   <script type="module">
     // Login-page wiring extracted into a testable ES module
-    // (static/lib/loginForm.js) so the logic can be unit-tested with Vitest.
-    // Caddy serves this file as a static asset at /lib/loginForm.js.
-    import { initLoginPage } from '/lib/loginForm.js';
+    // (static/auth-assets/loginForm.js) so the logic can be unit-tested with Vitest.
+    // Caddy serves this file as a static asset at /auth-assets/loginForm.js.
+    import { initLoginPage } from '/auth-assets/loginForm.js';
     initLoginPage();
   </script>
 </body>

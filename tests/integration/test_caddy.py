@@ -20,7 +20,7 @@ def test_int_cad_01_ingress_startup(stack):
 
 # INT-CAD-02: Public Static Assets (no forward_auth redirect)
 def test_int_cad_02_public_static_assets(stack):
-    for path in ["/login.html", "/assets/style.css"]:
+    for path in ["/login.html", "/auth-assets/style.css", "/auth-assets/loginForm.js"]:
         resp = requests.get(f"{CADDY_URL}{path}", timeout=10, allow_redirects=False)
         assert resp.status_code == 200, f"{path} returned {resp.status_code}"
         # Must NOT be a redirect to /login.html.
@@ -34,7 +34,7 @@ def test_int_cad_02_public_static_assets(stack):
 # INT-CAD-03: Forward Auth Redirection (protected route without session)
 def test_int_cad_03_forward_auth_redirect(stack):
     resp = requests.get(
-        f"{CADDY_URL}/api/status/services",
+        f"{CADDY_URL}/api/status/-/healthy",
         timeout=10,
         allow_redirects=False,
     )

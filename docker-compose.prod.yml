@@ -50,6 +50,7 @@ services:
     networks:
       - proxy-net
       - homeserver_internal
+      - prometheus_metrics
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "-H", "Host: www.keinstein0.ch", "http://localhost:80/login.html"]
@@ -66,6 +67,17 @@ services:
     container_name: homeserver_homepage
     networks:
       - homeserver_internal
+    restart: unless-stopped
+
+  homepage-exporter:
+    image: nginx/nginx-prometheus-exporter:latest
+    container_name: homeserver_homepage-exporter
+    command:
+      - "--nginx.scrape-uri=http://homepage:8080/stub_status"
+    networks:
+      - homeserver_internal
+    depends_on:
+      - homepage
     restart: unless-stopped
 
   # ============================================================
@@ -93,30 +105,28 @@ services:
     restart: unless-stopped
 
   # ============================================================
-  # Status API (GHCR)
+  # Prometheus - Metrics & Monitoring (Docker Hub)
   # ============================================================
-  status-api:
-    image: ghcr.io/keinstein0/status-api:latest
-    container_name: homeserver_status-api
-    environment:
-      - PORT=5001
-      - CACHE_TTL_SECONDS=${CACHE_TTL_SECONDS:-10}
-      - AUTH_SERVICE_URL=http://matrix-auth-gateway:5000
-      - HOMESERVER_URL=${HOMESERVER_URL:-http://tuwunel:8008}
-      - HOMEPAGE_URL=http://homepage:80
-      - CADDY_URL=http://caddy
+  # Replaces the former custom status-api service. Uses the
+  # official prom/prometheus image; config mounted from the repo
+  # (Prometheus/prometheus.yml).
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: homeserver_prometheus
+    volumes:
+      - ./Prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:5001/healthz"]
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9090/-/healthy"]
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 5s
+      start_period: 10s
     networks:
-      - homeserver_internal
-      - proxy-net
-    depends_on:
-      matrix-auth-gateway:
-        condition: service_healthy
+      - prometheus_metrics
     restart: unless-stopped
 
 networks:
@@ -127,7 +137,13 @@ networks:
   homeserver_internal:
     name: homeserver_internal
     driver: bridge
+  # Isolated network containing only Caddy and Prometheus: no other container
+  # can reach Prometheus directly, and `internal: true` blocks egress.
+  prometheus_metrics:
+    driver: bridge
+    internal: true
 
 volumes:
   caddy_data:
   caddy_config:
+  prometheus_data:
