@@ -129,6 +129,30 @@ services:
       - prometheus_metrics
     restart: unless-stopped
 
+  # ============================================================
+  # NATS - Internal Message Broker (JetStream + Schedules)
+  # ============================================================
+  # Strictly internal message bus (no host ports, `internal: true`
+  # network) powering scheduled backup triggers and Matrix alerts.
+  nats:
+    image: nats:2.14-alpine
+    container_name: homeserver_nats
+    volumes:
+      - ./NATS/nats-server.conf:/etc/nats/nats-server.conf:ro
+      - nats_data:/data
+    command:
+      - "-c"
+      - "/etc/nats/nats-server.conf"
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:8222/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    networks:
+      - nats_internal
+    restart: unless-stopped
+
 networks:
   # Fixed network name so the tuwunel homeserver container (its own compose
   # project) can join via `docker network connect proxy-net ...`.
@@ -142,8 +166,14 @@ networks:
   prometheus_metrics:
     driver: bridge
     internal: true
+  # Isolated message-bus network for NATS and its pub/sub microservices;
+  # `internal: true` blocks outbound internet egress.
+  nats_internal:
+    driver: bridge
+    internal: true
 
 volumes:
   caddy_data:
   caddy_config:
   prometheus_data:
+  nats_data:

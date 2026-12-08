@@ -57,6 +57,33 @@ services:
     restart: unless-stopped
 
   # ============================================================
+  # NATS - Internal Message Broker (JetStream + Schedules)
+  # ============================================================
+  # Client port 4222 and HTTP monitor port 8222 are published here
+  # for local dev/debugging only; prod publishes no host ports.
+  nats:
+    image: nats:2.14-alpine
+    container_name: ${COMPOSE_PROJECT_NAME:-homeserver}_nats
+    ports:
+      - "4222:4222"
+      - "8222:8222"
+    volumes:
+      - ./NATS/nats-server.conf:/etc/nats/nats-server.conf:ro
+      - nats_data:/data
+    command:
+      - "-c"
+      - "/etc/nats/nats-server.conf"
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:8222/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    networks:
+      - nats_internal
+    restart: unless-stopped
+
+  # ============================================================
   # Homepage - static frontend container (nginx, micro-frontend)
   # ============================================================
   # Serves the compiled SvelteKit static bundle via nginx (see
@@ -195,6 +222,7 @@ services:
     networks:
       - homeserver_internal
       - prometheus_metrics
+      - nats_internal
     profiles:
       - runner
 
@@ -229,9 +257,14 @@ networks:
   # Not marked `internal: true` here so host port 9090 remains reachable in dev.
   prometheus_metrics:
     driver: bridge
+  # Mirrors prod message-bus isolation (NATS + pub/sub workers, plus test-runner).
+  # Not marked `internal: true` here so host ports 4222/8222 remain reachable in dev.
+  nats_internal:
+    driver: bridge
 
 volumes:
   homepage_node_modules:
   caddy_data:
   caddy_config:
   prometheus_data:
+  nats_data:
