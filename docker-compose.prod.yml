@@ -50,6 +50,7 @@ services:
     networks:
       - proxy-net
       - homeserver_internal
+      - prometheus_metrics
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "-H", "Host: www.keinstein0.ch", "http://localhost:80/login.html"]
@@ -125,8 +126,7 @@ services:
       retries: 3
       start_period: 10s
     networks:
-      - homeserver_internal
-      - proxy-net
+      - prometheus_metrics
     restart: unless-stopped
 
 networks:
@@ -137,6 +137,11 @@ networks:
   homeserver_internal:
     name: homeserver_internal
     driver: bridge
+  # Isolated network containing only Caddy and Prometheus: no other container
+  # can reach Prometheus directly, and `internal: true` blocks egress.
+  prometheus_metrics:
+    driver: bridge
+    internal: true
 
 volumes:
   caddy_data:

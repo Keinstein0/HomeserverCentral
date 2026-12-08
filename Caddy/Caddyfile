@@ -8,7 +8,7 @@
 	#     default-with-redirects behavior is only available by omitting this
 	#     directive, which can't be expressed through env substitution.)
 	auto_https {$AUTO_HTTPS:disable_redirects}
-	admin :2019
+	metrics
 }
 
 # Reusable Matrix Forward Auth Snippet (For protected routes)
@@ -182,5 +182,38 @@
 			reverse_proxy homepage:80
 		}
 		respond "Error {err.status_code}" {err.status_code}
+	}
+}
+
+# -------------------------------------------------------------
+# Internal Metrics Proxy (never published to the host)
+# -------------------------------------------------------------
+# Prometheus lives in its own isolated `prometheus_metrics` network
+# alongside only Caddy, so no other service can reach Prometheus directly.
+# This internal listener proxies read-only /metrics endpoints from the
+# other networks to Prometheus and serves Caddy's own metrics without
+# exposing Caddy's admin API (:2019).
+http://:9100 {
+	handle /metrics/caddy {
+		metrics
+	}
+
+	handle /metrics/auth {
+		rewrite * /metrics
+		reverse_proxy matrix-auth-gateway:5000
+	}
+
+	handle /metrics/homepage {
+		rewrite * /metrics
+		reverse_proxy homepage-exporter:9113
+	}
+
+	handle /metrics/tuwunel {
+		rewrite * /metrics
+		reverse_proxy tuwunel:8008
+	}
+
+	handle {
+		respond "Not Found" 404
 	}
 }

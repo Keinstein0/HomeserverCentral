@@ -53,7 +53,7 @@ services:
       retries: 3
       start_period: 10s
     networks:
-      - homeserver_internal
+      - prometheus_metrics
     restart: unless-stopped
 
   # ============================================================
@@ -147,6 +147,7 @@ services:
           - matrix.keinstein0.ch
           - status.keinstein0.ch
           - www.keinstein0.ch
+      prometheus_metrics:
     depends_on:
       matrix-auth-gateway:
         condition: service_healthy
@@ -193,6 +194,7 @@ services:
     command: sh -c "apk add --no-cache docker-cli docker-cli-compose >/dev/null && pip install --quiet -r requirements.txt && pytest -v"
     networks:
       - homeserver_internal
+      - prometheus_metrics
     profiles:
       - runner
 
@@ -222,6 +224,10 @@ services:
 
 networks:
   homeserver_internal:
+    driver: bridge
+  # Mirrors prod isolation (only Caddy + Prometheus, plus test-runner in dev/test).
+  # Not marked `internal: true` here so host port 9090 remains reachable in dev.
+  prometheus_metrics:
     driver: bridge
 
 volumes:
