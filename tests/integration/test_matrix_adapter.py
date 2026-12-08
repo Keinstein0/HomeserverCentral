@@ -1,0 +1,55 @@
+"""INT-ADP-01: End-to-end NATS notify event -> MatrixAdapter -> Tuwunel mock."""
+
+import json
+import socket
+import time
+
+import requests
+
+from conftest import MATRIX_ADAPTER_URL, MOCK_URL, NATS_HOST, NATS_PORT
+
+
+def _nats_publish(subject: str, payload: bytes):
+    """Publish a single message to NATS over raw TCP (no extra pip deps)."""
+    with socket.create_connection((NATS_HOST, NATS_PORT), timeout=5) as sock:
+        sock.settimeout(5)
+        buf = b""
+        while b"\r\n" not in buf:
+            buf += sock.recv(4096)
+        cmd = (
+            b'CONNECT {"verbose":false,"pedantic":false}\r\n'
+            + f"PUB {subject} {len(payload)}\r\n".encode("utf-8")
+            + payload
+            + b"\r\nPING\r\n"
+        )
+        sock.sendall(cmd)
+        resp = b""
+        while b"PONG\r\n" not in resp:
+            chunk = sock.recv(4096)
+            assert chunk, "NATS closed connection before PONG"
+            resp += chunk
+
+
+# INT-ADP-01: Healthcheck + NATS notify -> Matrix DM delivery
+def test_int_adp_01_notify_delivers_matrix_message(stack):
+    health = requests.get(f"{MATRIX_ADAPTER_URL}/healthz", timeout=10)
+    assert health.status_code == 200
+    assert health.text.strip() == "ok"
+
+    unique_msg = f"integration-notify-{int(time.time() * 1000)}"
+    payload = json.dumps({"target": "alice", "message": unique_msg}).encode("utf-8")
+    _nats_publish("notify", payload)
+
+    deadline = time.monotonic() + 15
+    delivered = []
+    while time.monotonic() < deadline:
+        resp = requests.get(f"{MOCK_URL}/__admin/messages", timeout=5)
+        assert resp.status_code == 200
+        delivered = resp.json().get("messages", [])
+        if any(m.get("body") == unique_msg for m in delivered):
+            break
+        time.sleep(0.3)
+
+    assert any(m.get("body") == unique_msg for m in delivered), (
+        f"Expected Matrix message {unique_msg!r} in tuwunel-mock, got: {delivered}"
+    )

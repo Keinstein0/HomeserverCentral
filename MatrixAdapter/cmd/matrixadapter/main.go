@@ -3,12 +3,24 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
+
+	"homeservercentral/matrixadapter/internal/matrix"
+	"homeservercentral/matrixadapter/internal/notify"
+)
+
+const (
+	notifyStreamName   = "NOTIFICATIONS"
+	notifyConsumerName = "matrix-adapter-notify"
 )
 
 func envOr(key, def string) string {
@@ -18,13 +30,73 @@ func envOr(key, def string) string {
 	return def
 }
 
-func newMux() *http.ServeMux {
+func newMux(isReady func() bool) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		if isReady != nil && !isReady() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte("nats disconnected"))
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
 	})
 	return mux
+}
+
+func setupNotifyConsumer(
+	ctx context.Context,
+	js jetstream.JetStream,
+	handler *notify.Handler,
+	logger *log.Logger,
+) (jetstream.ConsumeContext, error) {
+	stream, err := js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
+		Name:     notifyStreamName,
+		Subjects: []string{"notify", "notify.>"},
+		Storage:  jetstream.FileStorage,
+		MaxAge:   7 * 24 * time.Hour,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	cons, err := stream.CreateOrUpdateConsumer(ctx, jetstream.ConsumerConfig{
+		Durable:       notifyConsumerName,
+		AckPolicy:     jetstream.AckExplicitPolicy,
+		AckWait:       30 * time.Second,
+		MaxDeliver:    10,
+		BackOff:       []time.Duration{5 * time.Second, 15 * time.Second, 60 * time.Second},
+		FilterSubject: ">",
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return cons.Consume(func(msg jetstream.Msg) {
+		sendCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+
+		eventID, err := handler.Handle(sendCtx, msg.Data())
+		if err != nil {
+			if errors.Is(err, notify.ErrInvalidPayload) {
+				logger.Printf("dropping invalid notify message on %s: %v", msg.Subject(), err)
+				if termErr := msg.Term(); termErr != nil {
+					logger.Printf("failed to term message: %v", termErr)
+				}
+				return
+			}
+			logger.Printf("failed to deliver notify message on %s (will retry): %v", msg.Subject(), err)
+			if nakErr := msg.Nak(); nakErr != nil {
+				logger.Printf("failed to nak message: %v", nakErr)
+			}
+			return
+		}
+
+		logger.Printf("delivered notify message on %s -> matrix event %s", msg.Subject(), eventID)
+		if ackErr := msg.Ack(); ackErr != nil {
+			logger.Printf("failed to ack message: %v", ackErr)
+		}
+	})
 }
 
 func main() {
@@ -33,17 +105,62 @@ func main() {
 	port := envOr("PORT", "5002")
 	natsURL := envOr("NATS_URL", "nats://nats:4222")
 	homeserverURL := envOr("HOMESERVER_URL", "http://tuwunel:8008")
+	serverName := envOr("MATRIX_SERVER_NAME", "keinstein0.ch")
+	botToken := os.Getenv("MATRIX_ADAPTER_BOT_TOKEN")
+	defaultTarget := os.Getenv("DEFAULT_NOTIFY_TARGET")
 
-	logger.Printf("starting (port=%s nats=%s homeserver=%s)", port, natsURL, homeserverURL)
-
-	srv := &http.Server{
-		Addr:              ":" + port,
-		Handler:           newMux(),
-		ReadHeaderTimeout: 5 * time.Second,
+	matrixClient, err := matrix.NewClient(matrix.Config{
+		HomeserverURL: homeserverURL,
+		AccessToken:   botToken,
+		ServerName:    serverName,
+	})
+	if err != nil {
+		logger.Fatalf("matrix config error: %v", err)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	nc, err := nats.Connect(
+		natsURL,
+		nats.Name("matrix-adapter"),
+		nats.RetryOnFailedConnect(true),
+		nats.MaxReconnects(-1),
+		nats.ReconnectWait(2*time.Second),
+		nats.DisconnectErrHandler(func(_ *nats.Conn, err error) {
+			logger.Printf("nats disconnected: %v", err)
+		}),
+		nats.ReconnectHandler(func(c *nats.Conn) {
+			logger.Printf("nats reconnected to %s", c.ConnectedUrl())
+		}),
+	)
+	if err != nil {
+		logger.Fatalf("nats connect error: %v", err)
+	}
+	defer nc.Close()
+
+	js, err := jetstream.New(nc)
+	if err != nil {
+		logger.Fatalf("jetstream init error: %v", err)
+	}
+
+	notifyHandler := notify.NewHandler(matrixClient, defaultTarget)
+	consumeCtx, err := setupNotifyConsumer(ctx, js, notifyHandler, logger)
+	if err != nil {
+		logger.Fatalf("setup notify consumer error: %v", err)
+	}
+	defer consumeCtx.Stop()
+
+	logger.Printf(
+		"started (port=%s nats=%s homeserver=%s default_target=%q)",
+		port, natsURL, homeserverURL, defaultTarget,
+	)
+
+	srv := &http.Server{
+		Addr:              ":" + port,
+		Handler:           newMux(nc.IsConnected),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -57,6 +174,10 @@ func main() {
 		logger.Fatalf("server error: %v", err)
 	case <-ctx.Done():
 		logger.Println("shutdown signal received, draining...")
+		consumeCtx.Stop()
+		if err := nc.Drain(); err != nil {
+			logger.Printf("nats drain failed: %v", err)
+		}
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := srv.Shutdown(shutdownCtx); err != nil {
