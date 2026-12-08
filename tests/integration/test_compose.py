@@ -55,7 +55,7 @@ def test_int_cmp_02_healthcheck_cascading(stack):
 
         # Check all healthchecked services are healthy.
         all_healthy = True
-        for service in ["matrix-auth-gateway", "prometheus", "caddy", "nats"]:
+        for service in ["matrix-auth-gateway", "prometheus", "caddy", "nats", "matrix-adapter"]:
             info = containers.get(service, {})
             health = info.get("Health", info.get("Status", ""))
             if "healthy" not in str(health).lower():
@@ -71,7 +71,7 @@ def test_int_cmp_02_healthcheck_cascading(stack):
         pytest.fail("Timed out waiting for all services to become healthy")
 
     # All healthchecked services must be healthy.
-    for service in ["matrix-auth-gateway", "prometheus", "caddy", "nats"]:
+    for service in ["matrix-auth-gateway", "prometheus", "caddy", "nats", "matrix-adapter"]:
         assert service in containers, f"Missing container: {service}"
         health = containers[service].get("Health", containers[service].get("Status", ""))
         assert "healthy" in str(health).lower(), f"{service} not healthy: {health}"

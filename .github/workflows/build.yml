@@ -7,6 +7,7 @@ name: Build & Publish Images
 # them to GitHub Container Registry:
 #   - ghcr.io/keinstein0/homepage             (Homepage/Dockerfile.prod)
 #   - ghcr.io/keinstein0/matrix-auth-gateway  (AuthService/Dockerfile)
+#   - ghcr.io/keinstein0/matrix-adapter       (MatrixAdapter/Dockerfile)
 #
 # Images are private for now; the homeserver pulls them with a
 # read-scoped PAT (docker compose pull) in Phase 2's deploy script.
@@ -88,10 +89,26 @@ jobs:
           cache-from: type=gha,scope=auth-gateway
           cache-to: type=gha,scope=auth-gateway,mode=max
 
+      # -------------------------------------------------------------------
+      # Matrix Adapter (Go)
+      # -------------------------------------------------------------------
+      - name: Build & push matrix-adapter
+        uses: docker/build-push-action@v6
+        with:
+          context: ./MatrixAdapter
+          file: ./MatrixAdapter/Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ steps.names.outputs.owner }}/matrix-adapter:latest
+            ${{ env.REGISTRY }}/${{ steps.names.outputs.owner }}/matrix-adapter:${{ steps.names.outputs.sha_tag }}
+          cache-from: type=gha,scope=matrix-adapter
+          cache-to: type=gha,scope=matrix-adapter,mode=max
+
       - name: Summary
         run: |
           echo "### Published images (commit ${{ github.event.workflow_run.head_sha }})" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           echo "${{ env.REGISTRY }}/${{ steps.names.outputs.owner }}/homepage:latest" >> "$GITHUB_STEP_SUMMARY"
           echo "${{ env.REGISTRY }}/${{ steps.names.outputs.owner }}/matrix-auth-gateway:latest" >> "$GITHUB_STEP_SUMMARY"
+          echo "${{ env.REGISTRY }}/${{ steps.names.outputs.owner }}/matrix-adapter:latest" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"

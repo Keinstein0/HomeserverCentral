@@ -36,10 +36,12 @@ fail() {
 # =============================================================================
 step "Step 1: Lint & Static Analysis"
 
-# --- Status API (Go) ---
+# --- Status API & Matrix Adapter (Go) ---
 if command -v golangci-lint &>/dev/null; then
     (cd "$ROOT/StatusAPI" && golangci-lint run --config .golangci.yml ./...) \
         && ok "golangci-lint (Status API)" || fail "golangci-lint (Status API)"
+    (cd "$ROOT/MatrixAdapter" && golangci-lint run --config .golangci.yml ./...) \
+        && ok "golangci-lint (Matrix Adapter)" || fail "golangci-lint (Matrix Adapter)"
 else
     echo "  golangci-lint not found — skipping Go lint (install: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest)"
 fi
@@ -68,9 +70,11 @@ fi
 # =============================================================================
 step "Step 2: Unit Tests"
 
-# --- Status API (Go) ---
+# --- Status API & Matrix Adapter (Go) ---
 (cd "$ROOT/StatusAPI" && go test -v -race ./...) \
     && ok "Go unit tests (Status API)" || fail "Go unit tests (Status API)"
+(cd "$ROOT/MatrixAdapter" && go test -v -race ./...) \
+    && ok "Go unit tests (Matrix Adapter)" || fail "Go unit tests (Matrix Adapter)"
 
 # --- Auth Service (Python) ---
 (cd "$ROOT/AuthService" && pip install -q -r requirements-dev.txt 2>/dev/null; \

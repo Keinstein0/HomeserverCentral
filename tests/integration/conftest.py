@@ -34,6 +34,7 @@ PROMETHEUS_URL = "http://prometheus:9090"         # direct to Prometheus
 NATS_MONITOR_URL = "http://nats:8222"             # NATS HTTP monitoring endpoint
 NATS_HOST = "nats"                                # NATS client host (TCP 4222)
 NATS_PORT = 4222
+MATRIX_ADAPTER_URL = "http://matrix-adapter:5002" # Matrix <-> NATS adapter
 MOCK_URL = "http://tuwunel:8008"                  # direct to the mock homeserver
 
 # Back-compat alias: most Caddy-fronted scenarios run through the www vhost.
@@ -74,6 +75,7 @@ def stack():
     _wait_for(f"{GATEWAY_URL}/healthz", timeout=120)
     _wait_for(f"{PROMETHEUS_URL}/-/healthy", timeout=120)
     _wait_for(f"{NATS_MONITOR_URL}/healthz", timeout=120)
+    _wait_for(f"{MATRIX_ADAPTER_URL}/healthz", timeout=120)
     # The matrix vhost serves client + S2S discovery; /login.html on www
     # depends on the homepage-build one-shot having populated static_build.
     _wait_for(f"{CADDY_MATRIX_URL}/.well-known/matrix/client", timeout=120)

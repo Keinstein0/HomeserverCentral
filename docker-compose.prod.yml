@@ -153,6 +153,32 @@ services:
       - nats_internal
     restart: unless-stopped
 
+  # ============================================================
+  # Matrix Adapter - Two-way Matrix <-> NATS bridge (GHCR)
+  # ============================================================
+  # Bridges NATS events to/from Tuwunel (admin backup triggers &
+  # Matrix alert notifications). No host ports published.
+  matrix-adapter:
+    image: ghcr.io/keinstein0/matrix-adapter:latest
+    container_name: homeserver_matrix-adapter
+    environment:
+      - PORT=5002
+      - NATS_URL=nats://nats:4222
+      - HOMESERVER_URL=${HOMESERVER_URL:-http://tuwunel:8008}
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:5002/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    depends_on:
+      nats:
+        condition: service_healthy
+    networks:
+      - nats_internal
+      - proxy-net
+    restart: unless-stopped
+
 networks:
   # Fixed network name so the tuwunel homeserver container (its own compose
   # project) can join via `docker network connect proxy-net ...`.
