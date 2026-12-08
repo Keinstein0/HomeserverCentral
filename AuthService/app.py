@@ -348,6 +348,43 @@ def verify():
     return resp
 
 
+def probe_tuwunel() -> tuple[bool, float]:
+    """Probe the Matrix homeserver's /_matrix/client/versions endpoint.
+
+    Tuwunel does not expose a native Prometheus /metrics endpoint, so the auth
+    gateway (which already talks to HOMESERVER_URL) provides a lightweight
+    liveness + latency probe for Prometheus to scrape.
+    """
+    start = time.monotonic()
+    try:
+        resp = requests.get(f"{HOMESERVER_URL}/_matrix/client/versions", timeout=5)
+        up = resp.status_code == 200
+    except requests.RequestException:
+        log.warning("Tuwunel health probe failed", exc_info=True)
+        up = False
+    duration = time.monotonic() - start
+    return up, duration
+
+
+@app.route("/metrics/tuwunel")
+@metrics.do_not_track()
+def tuwunel_metrics():
+    up, duration = probe_tuwunel()
+    body = (
+        "# HELP tuwunel_up Whether the Tuwunel Matrix homeserver responded 200 "
+        "to /_matrix/client/versions (1 = up, 0 = down).\n"
+        "# TYPE tuwunel_up gauge\n"
+        f"tuwunel_up {1 if up else 0}\n"
+        "# HELP tuwunel_probe_duration_seconds Latency of the Tuwunel "
+        "/_matrix/client/versions health probe in seconds.\n"
+        "# TYPE tuwunel_probe_duration_seconds gauge\n"
+        f"tuwunel_probe_duration_seconds {duration:.6f}\n"
+    )
+    resp = make_response(body, 200)
+    resp.headers["Content-Type"] = "text/plain; version=0.0.4; charset=utf-8"
+    return resp
+
+
 @app.route("/healthz")
 def healthz():
     return "ok", 200

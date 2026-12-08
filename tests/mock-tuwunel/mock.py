@@ -15,9 +15,7 @@ real callers in this project:
         GET  /_matrix/client/v3/directory/room/<alias>
         GET  /_matrix/client/v3/rooms/<room_id>/joined_members
         GET  /_matrix/client/v3/rooms/<room_id>/state/m.room.power_levels
-
-  - StatusAPI/internal/checker/checkers.go
-        GET  /_matrix/client/versions
+        GET  /_matrix/client/versions (for /metrics/tuwunel health probe)
 
 No state is persisted; everything is hard-coded so test runs are fully
 reproducible. Listens on 0.0.0.0:8008 (the same port the real tuwunel
@@ -154,23 +152,9 @@ class MockHandler(BaseHTTPRequestHandler):
         path = unquote(urlparse(self.path).path)
         log.info("GET %s", path)
 
-        # --- Prometheus metrics ----------------------------------------
-        if path == "/metrics":
-            with _state_lock:
-                counts = dict(REQUEST_COUNTS)
-            lines = [
-                "# HELP tuwunel_mock_requests_total Total requests handled by tuwunel-mock",
-                "# TYPE tuwunel_mock_requests_total counter",
-            ]
-            for k, v in counts.items():
-                lines.append(f'tuwunel_mock_requests_total{{endpoint="{k}"}} {v}')
-            body = ("\n".join(lines) + "\n").encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-            return
+        # Note: real Tuwunel does NOT expose a /metrics endpoint (returns 404);
+        # Prometheus monitors Tuwunel via matrix-auth-gateway's /metrics/tuwunel
+        # probe against /_matrix/client/versions.
 
         # --- Admin: stats / reset_stats (GET) ---------------------------
         if path == "/__admin/stats":

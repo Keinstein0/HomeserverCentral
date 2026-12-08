@@ -208,9 +208,10 @@ http://:9100 {
 		reverse_proxy homepage-exporter:9113
 	}
 
+	# Tuwunel does not expose a native /metrics endpoint; matrix-auth-gateway
+	# probes tuwunel:8008/_matrix/client/versions and exports tuwunel_up here.
 	handle /metrics/tuwunel {
-		rewrite * /metrics
-		reverse_proxy tuwunel:8008
+		reverse_proxy matrix-auth-gateway:5000
 	}
 
 	handle {
