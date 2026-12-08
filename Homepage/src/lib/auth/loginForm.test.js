@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ERROR_MESSAGES, getLoginError, parseLoginQuery } from '../../../static/lib/loginForm.js';
+import { ERROR_MESSAGES, getLoginError, parseLoginQuery } from '../../../static/auth-assets/loginForm.js';
 
 describe('getLoginError', () => {
     it('returns the mapped message for a known error code', () => {

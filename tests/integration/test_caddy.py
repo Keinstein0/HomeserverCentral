@@ -20,7 +20,7 @@ def test_int_cad_01_ingress_startup(stack):
 
 # INT-CAD-02: Public Static Assets (no forward_auth redirect)
 def test_int_cad_02_public_static_assets(stack):
-    for path in ["/login.html", "/assets/style.css"]:
+    for path in ["/login.html", "/auth-assets/style.css", "/auth-assets/loginForm.js"]:
         resp = requests.get(f"{CADDY_URL}{path}", timeout=10, allow_redirects=False)
         assert resp.status_code == 200, f"{path} returned {resp.status_code}"
         # Must NOT be a redirect to /login.html.

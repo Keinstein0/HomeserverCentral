@@ -48,10 +48,7 @@
     handle /login.html {
         reverse_proxy homepage:80
     }
-	handle /assets/* {
-        reverse_proxy homepage:80
-    }
-    handle /lib/* {
+    handle /auth-assets/* {
         reverse_proxy homepage:80
     }
 }
@@ -98,21 +95,16 @@
 # -------------------------------------------------------------
 # The Status API is gated behind room membership so unauthorized visitors
 # cannot inspect infrastructure status. The relative matrix_gate redirect
-# (see the snippet above) requires /login.html (and /assets/*) to be served
-# on this host too, hence the root + file_server handles below.
+# (see the snippet above) requires /login.html and /auth-assets/* to be
+# served on this host too (under /auth-assets/* so they never collide with
+# Prometheus's own /assets/* UI bundle).
 {$STATUS_SITE:status.keinstein0.ch} {
-	import auth_routes
-	# Static auth pages + shared assets are served by the homepage
+	# Static auth pages + shared auth assets are served by the homepage
 	# container (micro-frontend architecture, CONTINUOUS_DEPLOYMENT.md §2).
 	# The nginx inside preserves error statuses (e.g. /403.html -> 403), so
 	# the handle_errors block below keeps returning true 403s through the
 	# proxy hop.
-	#handle /login.html {
-	#	reverse_proxy homepage:80
-	#}
-	#handle /assets/* {
-	#	reverse_proxy homepage:80
-	#}
+	import auth_routes
 
 	# Protected Status API - only members of the "status-viewers" room.
 	# On 401 the snippet redirects to /login.html?redirect=...&room=status-viewers;
@@ -156,24 +148,9 @@
 		reverse_proxy host.docker.internal:9000
 	}
 
-	# Public: the auth API itself. Exact paths only - does not match
-	# /login.html, which is a static file handled further down.
-	handle /login {
-		reverse_proxy matrix-auth-gateway:5000
-	}
-	handle /logout {
-		reverse_proxy matrix-auth-gateway:5000
-	}
-
-	# Public: the login page and any shared static assets (css/js/img -
-	# nothing sensitive lives there, so no need to gate them), all served
-	# by the homepage container.
-	handle /login.html {
-		reverse_proxy homepage:80
-	}
-	handle /assets/* {
-		reverse_proxy homepage:80
-	}
+	# Public: auth API (/login, /logout) and static login page + auth assets
+	# (/login.html, /auth-assets/*).
+	import auth_routes
 
 	# Local Status API surface for integration tests (AUTO_HTTPS=off).
 	# handle_path strips the /api/status prefix so requests map to the

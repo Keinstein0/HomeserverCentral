@@ -13,12 +13,12 @@ def test_int_hom_01_static_build_delivery(stack):
     assert "text/html" in resp.headers.get("Content-Type", "")
 
     # CSS should have the correct MIME type.
-    css_resp = requests.get(f"{CADDY_URL}/assets/style.css", timeout=10)
+    css_resp = requests.get(f"{CADDY_URL}/auth-assets/style.css", timeout=10)
     assert css_resp.status_code == 200
     assert "text/css" in css_resp.headers.get("Content-Type", "")
 
     # The extracted loginForm.js module should be served as JavaScript.
-    js_resp = requests.get(f"{CADDY_URL}/lib/loginForm.js", timeout=10)
+    js_resp = requests.get(f"{CADDY_URL}/auth-assets/loginForm.js", timeout=10)
     assert js_resp.status_code == 200
     content_type = js_resp.headers.get("Content-Type", "")
     assert "javascript" in content_type, f"Expected JS mime, got: {content_type}"

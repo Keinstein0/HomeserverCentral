@@ -103,7 +103,7 @@ Integration tests spin up the containerized stack using `docker compose --profil
 | Scenario ID | Component / Area | Test Scenario | Description / Verification | Expected Result |
 |---|---|---|---|---|
 | **INT-CAD-01** | Caddy | Ingress & Startup Health | Verify Caddy parses Caddyfile and starts without syntax errors. Probe `GET /_matrix/client/.well-known/matrix/client`. | HTTP 200 OK with valid Matrix discovery JSON payload. |
-| **INT-CAD-02** | Caddy | Public Static Assets | Request public files (`/login.html`, `/assets/*`). | HTTP 200 OK; no forward_auth redirection triggered. |
+| **INT-CAD-02** | Caddy | Public Static Assets | Request public files (`/login.html`, `/auth-assets/*`). | HTTP 200 OK; no forward_auth redirection triggered. |
 | **INT-CAD-03** | Caddy | Forward Auth Redirection | Request a protected route without session cookies (e.g. `/` or protected `/status`). | HTTP 302 Redirect to `/login.html?redirect=...`. |
 | **INT-CAD-04** | Caddy | Header Security | Inspect response headers from Caddy on `localhost`. | `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Server` header stripped. |
 | **INT-AUT-01** | Auth Gateway | Gateway Self-Health | Probe `GET http://matrix-auth-gateway:5000/healthz` (or via Caddy `/healthz` if mapped). | HTTP 200 OK; response status `"ok"`. |
