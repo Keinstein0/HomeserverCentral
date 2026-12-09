@@ -55,6 +55,11 @@
         fracDigits = initial.frac;
     }
 
+    // Total tube-widths needed (accounting for per-tube overlap margins)
+    // so fluid container-query sizing always fits inside the socket runway.
+    $: tubeSlots =
+        (wholeDigits.length + fracDigits.length) * (70 / 74) + 26 / 74;
+
     onMount(() => {
         // At 8 decimals the last digit changes every ~315ms; 100ms is plenty.
         const intervalMs = decimals >= 9 ? 30 : 100;
@@ -71,18 +76,20 @@
     screwAngles={[34, -52, 18, -74]}
 >
     <div slot="above" class="tubes-row">
-        <div class="digits-group">
-            {#each wholeDigits as d}
-                <NixieTube digit={d} />
-            {/each}
-        </div>
+        <div class="tubes-inner" style:--tube-slots={tubeSlots}>
+            <div class="digits-group">
+                {#each wholeDigits as d}
+                    <NixieTube digit={d} />
+                {/each}
+            </div>
 
-        <NixieTube isDot active />
+            <NixieTube isDot active />
 
-        <div class="digits-group">
-            {#each fracDigits as d}
-                <NixieTube digit={d} />
-            {/each}
+            <div class="digits-group">
+                {#each fracDigits as d}
+                    <NixieTube digit={d} />
+                {/each}
+            </div>
         </div>
     </div>
 
@@ -100,38 +107,19 @@
 
 <style>
     .tubes-row {
-        --responsive-tube-scale: 1;
+        width: 100%;
+        max-width: 980px;
+        container-type: inline-size;
+        position: relative;
+        z-index: 5;
+    }
+
+    .tubes-inner {
+        --tube-w: min(74px, calc(92cqi / var(--tube-slots, 9.81)));
         display: flex;
         align-items: flex-end;
         justify-content: center;
-        position: relative;
-        z-index: 5;
-        margin-bottom: -18px;
-        overflow-x: auto;
-        width: 100%;
-    }
-
-    @media (max-width: 960px) {
-        .tubes-row {
-            --responsive-tube-scale: 0.85;
-        }
-    }
-    @media (max-width: 760px) {
-        .tubes-row {
-            --responsive-tube-scale: 0.68;
-        }
-    }
-    @media (max-width: 500px) {
-        .tubes-row {
-            --responsive-tube-scale: 0.44;
-            margin-bottom: -12px;
-        }
-    }
-    @media (max-width: 380px) {
-        .tubes-row {
-            --responsive-tube-scale: 0.38;
-            margin-bottom: -10px;
-        }
+        margin-bottom: calc(var(--tube-w) * -18 / 74);
     }
 
     .digits-group {

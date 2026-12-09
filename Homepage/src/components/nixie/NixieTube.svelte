@@ -186,23 +186,23 @@
 
 <style>
     .nixie-tube-unit {
-        --s: calc(var(--responsive-tube-scale, 1) * var(--custom-scale, 1));
+        --w: calc(var(--tube-w, 74px) * var(--custom-scale, 1));
         display: inline-flex;
         flex-direction: column;
         align-items: center;
         position: relative;
         user-select: none;
-        margin: 0 calc(-2px * var(--s));
+        margin: 0 calc(var(--w) * -2 / 74);
         flex-shrink: 0;
     }
 
     .is-dot-unit {
-        margin: 0 calc(-5px * var(--s));
+        margin: 0 calc(var(--w) * -5 / 74);
     }
 
     .tube-svg {
-        width: calc(74px * var(--s));
-        height: calc(142px * var(--s));
+        width: var(--w);
+        height: calc(var(--w) * 142 / 74);
         overflow: visible;
         display: block;
         --tube-shadow: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.15));
@@ -211,7 +211,7 @@
     }
 
     .dot-tube-svg {
-        width: calc(36px * var(--s));
+        width: calc(var(--w) * 36 / 74);
         --tube-shadow: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.12));
     }
 
