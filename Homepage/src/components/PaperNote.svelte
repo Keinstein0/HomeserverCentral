@@ -1,58 +1,34 @@
 <script lang="ts">
     import type { Pin } from "./pin/pin";
     import PinView from "./pin/PinView.svelte";
+    import { randomJitter } from "../lib/jitter";
 
     export let variant: "sticky" | "lined" = "sticky";
     export let color = "#fff677";
-    // Optional paper color on hover — set it on clickable notes so users
-    // notice they can be clicked. Empty = no hover tint.
     export let hoverColor = "";
     export let pin: Pin | undefined = undefined;
-    // "center": one pin top-center (default). "corners": two pins near
-    // the top corners — e.g. for threads strung between the left pins.
     export let pinLayout: "center" | "corners" = "center";
     export let width = "100%";
     export let maxRotation = 4;
     export let maxOffset = 2;
-    // Optional link: when set, the paper (and its content) becomes a
-    // clickable anchor. Pair it with hoverColor so it looks clickable.
     export let link = "";
 
-    // Extra classes forwarded onto the wrapper element (the grid item),
-    // e.g. for grid placement: <PaperNote class="about-me">
-    // (`class` is a reserved word in TS, so it can't be a plain `export let`.)
-    $: extraClass = ($$props.class as string) ?? "";
+    let className = "";
+    export { className as class };
 
-    // Random per-instance jitter; computed once on component creation.
-    // ($derived is a Svelte 5 rune — this project runs Svelte 4.)
-    const randomRotate = (Math.random() * maxRotation * 2 - maxRotation).toFixed(1);
-    const randomX = (Math.random() * maxOffset * 2 - maxOffset).toFixed(3);
-    const randomY = (Math.random() * maxOffset * 2 - maxOffset).toFixed(3);
-    $: hoverRotate = (
-        parseFloat(randomRotate) +
-        (parseFloat(randomRotate) < 0 ? -2.5 : 2.5)
-    ).toFixed(1);
+    const jitter = randomJitter(maxRotation, maxOffset);
 </script>
 
-<!-- Recolorable pushpin, see Pin.svelte. The jitter/hover transform
-     lives on the .paper-layer and the .pin-layer (identical transforms)
-     instead of on .note-wrapper itself, so wrapper children keep their
-     own z-index in the page's stacking context — that lets overlays
-     (e.g. the red thread SVG) sit above the paper but below the pins. -->
 <div
-    class="note-wrapper {extraClass}"
+    class="note-wrapper {className}"
     style:--note-width={width}
     style:--paper-hover-color={hoverColor || undefined}
-    style:--base-rot="{randomRotate}deg"
-    style:--hover-rot="{hoverRotate}deg"
-    style:--x-off="{randomX}vw"
-    style:--y-off="{randomY}vh"
+    style:--base-rot={jitter.rotate}
+    style:--hover-rot={jitter.hoverRotate}
+    style:--x-off={jitter.x}
+    style:--y-off={jitter.y}
 >
     <div class="paper-layer">
-        <!-- When `link` is set this renders as an <a> wrapping the paper;
-             otherwise it's a plain <div>. Using a single svelte:element
-             avoids splitting the anchor's open/close tags across separate
-             {#if} blocks, which Svelte's compiler rejects. -->
         <svelte:element
             this={link ? "a" : "div"}
             class={link ? "note-link" : ""}
@@ -80,17 +56,8 @@
     </div>
 
     {#if pin}
-        <!-- Pins live in their own layer carrying the SAME jitter/hover
-             transform as .paper-layer, so they stay glued to the paper
-             while remaining above the red thread (z-index 2). -->
         <div class="pin-layer">
             {#if pinLayout === "corners"}
-                <!-- Pins sit 5px inside the note's left/right edges,
-                     vertically centered, so the thread between notes hangs
-                     along the margins instead of over the text. Both
-                     instances share the Pin's tint filter id; the first
-                     definition in the DOM wins, and they are identical
-                     anyway. -->
                 <PinView {pin} x="5px" y="50%" centered />
                 <PinView {pin} x="calc(100% - 5px)" y="50%" centered />
             {:else}
@@ -109,44 +76,40 @@
         display: inline-block;
     }
 
-    /* Anchor wrapper for linked notes: the paper (and its content) sit
-       inside it; links must not restyle the text or underline it. */
     .note-link {
         display: block;
         color: inherit;
         text-decoration: none;
     }
 
-    /* The jitter/hover transform is shared by the paper layer and the
-       pins so they always move together (see PinView for the pin side). */
-    .paper-layer {
-        position: relative;
-        z-index: 1;
+    /* Paper and pin layers share the exact same transform so they move together
+       while keeping pins (z-index 25) above overlays like the story thread (z-index 2). */
+    .paper-layer,
+    .pin-layer {
         transform: rotate(var(--base-rot)) translate(var(--x-off), var(--y-off));
         transition: transform 0.28s cubic-bezier(0.175, 0.885, 0.32, 1.275);
     }
 
-    .note-wrapper:hover .paper-layer {
-        transform: rotate(var(--hover-rot))
-            translate(var(--x-off), var(--y-off)) scale(1.025);
-        z-index: 20;
+    .paper-layer {
+        position: relative;
+        z-index: 1;
     }
 
-    /* Pin layer: full-size sibling of the paper layer, transformed
-       identically so pins rotate about the note's center (not their own)
-       and inherit the vw/vh jitter offsets the paper gets. */
     .pin-layer {
         position: absolute;
         inset: 0;
         z-index: 25;
         pointer-events: none;
-        transform: rotate(var(--base-rot)) translate(var(--x-off), var(--y-off));
-        transition: transform 0.28s cubic-bezier(0.175, 0.885, 0.32, 1.275);
     }
 
+    .note-wrapper:hover .paper-layer,
     .note-wrapper:hover .pin-layer {
         transform: rotate(var(--hover-rot))
             translate(var(--x-off), var(--y-off)) scale(1.025);
+    }
+
+    .note-wrapper:hover .paper-layer {
+        z-index: 20;
     }
 
     .paper {
@@ -160,13 +123,10 @@
         border-left: 1px solid rgba(255, 255, 255, 0.25);
     }
 
-    /* Clickable notes (see the hoverColor prop) tint on hover; notes
-       without a hover color fall back to their normal paper color. */
     .note-wrapper:hover .paper {
         background-color: var(--paper-hover-color, var(--paper-color));
     }
 
-    /* Sticky Variant */
     .variant-sticky {
         padding: 1.4rem 1.6rem 1.6rem;
         background-image: linear-gradient(
@@ -182,7 +142,6 @@
             6px 14px 22px rgba(0, 0, 0, 0.16);
     }
 
-    /* Lined Notebook Variant */
     .variant-lined {
         display: flex;
         flex-direction: row;
@@ -236,11 +195,11 @@
         line-height: 29px;
     }
 
-    .content :global(*) {
+    .content > :global(*) {
         margin: 0 0 0.5rem 0;
     }
 
-    .content :global(*:last-child) {
+    .content > :global(*:last-child) {
         margin-bottom: 0;
     }
 

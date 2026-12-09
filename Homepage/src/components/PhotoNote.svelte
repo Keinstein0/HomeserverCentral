@@ -1,6 +1,7 @@
 <script lang="ts">
     import type { Pin } from "./pin/pin";
     import PinView from "./pin/PinView.svelte";
+    import { randomJitter } from "../lib/jitter";
 
     export let src: string | undefined = undefined;
     export let alt = "";
@@ -11,25 +12,16 @@
     export let maxRotation = 4;
     export let maxOffset = 2;
 
-    // Random per-instance jitter; computed once on component creation.
-    // ($derived is a Svelte 5 rune — this project runs Svelte 4.)
-    const randomRotate = (Math.random() * maxRotation * 2 - maxRotation).toFixed(1);
-    const randomX = (Math.random() * maxOffset * 2 - maxOffset).toFixed(3);
-    const randomY = (Math.random() * maxOffset * 2 - maxOffset).toFixed(3);
-    $: hoverRotate = (
-        parseFloat(randomRotate) +
-        (parseFloat(randomRotate) < 0 ? -2.5 : 2.5)
-    ).toFixed(1);
+    const jitter = randomJitter(maxRotation, maxOffset);
 </script>
 
-<!-- Recolorable pushpin, see Pin.svelte -->
 <div
     class="photo-wrapper"
     style:--photo-width={width}
-    style:--base-rot="{randomRotate}deg"
-    style:--hover-rot="{hoverRotate}deg"
-    style:--x-off="{randomX}vw"
-    style:--y-off="{randomY}vh"
+    style:--base-rot={jitter.rotate}
+    style:--hover-rot={jitter.hoverRotate}
+    style:--x-off={jitter.x}
+    style:--y-off={jitter.y}
     style:--frame-color={frame}
 >
     {#if pin}
@@ -54,7 +46,6 @@
             </div>
         {/if}
 
-        <!-- glossy light reflection sweeping across the film -->
         <div class="film-sheen" aria-hidden="true"></div>
     </div>
 </div>
@@ -76,7 +67,6 @@
         z-index: 20;
     }
 
-    /* The film strip: dark base, sprocket strips on the left and right */
     .film-frame {
         position: relative;
         display: flex;
@@ -98,7 +88,6 @@
             6px 14px 22px rgba(0, 0, 0, 0.2);
     }
 
-    /* Perforation strips, like the edges of 35mm film */
     .sprocket {
         flex-shrink: 0;
         width: 17px;
@@ -135,7 +124,6 @@
         box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.09);
     }
 
-    /* Handwritten note in the film's lower margin */
     .film-caption {
         width: 100%;
         font-family: "handwritten", cursive, sans-serif;
@@ -151,15 +139,14 @@
         line-height: 1.4;
     }
 
-    .film-caption :global(*) {
+    .film-caption > :global(*) {
         margin: 0 0 0.4rem 0;
     }
 
-    .film-caption :global(*:last-child) {
+    .film-caption > :global(*:last-child) {
         margin-bottom: 0;
     }
 
-    /* Diagonal glossy reflection over the film surface */
     .film-sheen {
         position: absolute;
         inset: 0;
