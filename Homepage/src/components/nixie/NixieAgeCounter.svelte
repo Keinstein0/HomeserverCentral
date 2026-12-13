@@ -73,6 +73,7 @@
     apparatusMaxWidth="1040px"
     deckHeight="30px"
     facePadding="2.5rem 1.8rem 2.2rem"
+    mobileFacePadding="1.8rem 1.2rem 1.6rem"
     screwAngles={[34, -52, 18, -74]}
 >
     <div slot="above" class="tubes-row">
@@ -161,8 +162,8 @@
         transform: translate(-50%, -50%);
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
             monospace;
-        font-size: 2.3rem;
-        letter-spacing: 9px;
+        font-size: clamp(1.1rem, 5vw, 2.3rem);
+        letter-spacing: clamp(4px, 1.5vw, 9px);
         color: rgba(0, 0, 0, 0.82);
         text-shadow:
             0 -1px 1px rgba(0, 0, 0, 0.85),

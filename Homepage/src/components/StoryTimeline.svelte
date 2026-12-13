@@ -84,7 +84,7 @@
 </script>
 
 <div class="story-stack" bind:this={stackEl}>
-    <div class="story-item story-header" style:margin-left={headerOffset}>
+    <div class="story-item story-header" style:--stagger={headerOffset}>
         <PaperNote {color} {pin} pinLayout="corners">
             <h2>{title}</h2>
         </PaperNote>
@@ -92,7 +92,7 @@
 
     <div class="story-timeline">
         {#each events as event, i}
-            <div class="story-item" style:margin-left={eventOffsets[i]}>
+            <div class="story-item" style:--stagger={eventOffsets[i]}>
                 <PaperNote
                     color={event.link ? linkColor : color}
                     hoverColor={event.link ? linkHoverColor : ""}
@@ -131,10 +131,17 @@
 
     .story-item {
         width: min(480px, 100%);
+        margin-left: var(--stagger, 0px);
     }
 
     .story-header {
         width: min(560px, 100%);
+    }
+
+    @media (max-width: 640px) {
+        .story-item {
+            margin-left: 0;
+        }
     }
 
     .story-timeline {

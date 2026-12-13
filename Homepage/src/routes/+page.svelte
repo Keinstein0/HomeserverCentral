@@ -40,7 +40,7 @@
         </div>
 
         <div class="about-cell">
-            <PaperNote color="#e8da89" pin={MainPin} width="55%">
+            <PaperNote color="#e8da89" pin={MainPin} width="min(390px, 100%)">
                 <h2>About me:</h2>
                 <p class="lead-text">
                     Hi, I'm Alexander Straub, and I'm currently enrolled in the IMS
@@ -119,7 +119,7 @@
             </div>
 
             <div class="full-span my-technologies-note">
-                <PaperNote color="#e8da89" pin={MainPin} width="65%">
+                <PaperNote color="#e8da89" pin={MainPin} width="min(460px, 100%)">
                     <h2>My technologies:</h2>
                 </PaperNote>
             </div>
@@ -209,16 +209,17 @@
         margin: 0 auto;
         padding: 2.5rem 1.25rem 4rem;
         box-sizing: border-box;
+        overflow-x: clip;
     }
 
     .title-container {
         display: flex;
         justify-content: center;
-        margin-bottom: 6rem;
+        margin-bottom: clamp(2.5rem, 6vw, 6rem);
     }
 
     .main-title {
-        font-size: 3rem;
+        font-size: clamp(2rem, 6vw, 3rem);
         letter-spacing: 1px;
         margin: 0;
     }
@@ -246,9 +247,14 @@
        3-column layout (2-col main area + right story sidebar) at 1000px. */
     .board-grid {
         display: grid;
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
         gap: 2.5rem 2.25rem;
         align-items: start;
+    }
+
+    .board-grid > *,
+    .main-column > * {
+        min-width: 0;
     }
 
     .portrait-cell {
@@ -264,7 +270,7 @@
 
     .main-column {
         display: grid;
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
         gap: 2.5rem 2.25rem;
         align-items: start;
     }

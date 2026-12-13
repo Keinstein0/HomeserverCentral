@@ -225,6 +225,7 @@
 
     .matrix-scroller {
         width: 100%;
+        min-width: 0;
         overflow-x: auto;
     }
 
@@ -371,8 +372,10 @@
     .face-footer {
         width: 100%;
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
+        gap: 0.35rem 0.75rem;
         padding: 0 0.5rem;
         box-sizing: border-box;
         min-height: 1.4rem;

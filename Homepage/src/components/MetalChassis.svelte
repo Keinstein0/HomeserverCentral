@@ -52,6 +52,7 @@
 <style>
     .physical-apparatus {
         width: 100%;
+        min-width: 0;
         max-width: var(--apparatus-max-width);
         margin: 2.2rem auto 3.8rem;
         padding: 0 16px;
@@ -65,6 +66,7 @@
     .metal-chassis-box {
         position: relative;
         width: 100%;
+        min-width: 0;
         max-width: var(--chassis-max-width);
         box-sizing: border-box;
         z-index: 2;
@@ -91,6 +93,8 @@
 
     .chassis-front-face {
         position: relative;
+        width: 100%;
+        min-width: 0;
         padding: var(--face-padding);
         box-sizing: border-box;
         display: flex;
@@ -186,6 +190,11 @@
     }
 
     @media (max-width: 600px) {
+        .physical-apparatus {
+            padding: 0;
+            margin: 1.2rem auto 2.2rem;
+        }
+
         .chassis-front-face {
             padding: var(--mobile-face-padding);
         }
