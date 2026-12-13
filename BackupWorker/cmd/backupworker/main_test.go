@@ -24,8 +24,10 @@ func TestHealthzAndMetrics(t *testing.T) {
 	if recM.Code != http.StatusOK {
 		t.Fatalf("/metrics status = %d", recM.Code)
 	}
-	if !strings.Contains(recM.Body.String(), "backup_last_status") {
-		t.Fatalf("unexpected /metrics body: %s", recM.Body.String())
+	for _, want := range []string{"backup_last_status", "process_cpu_seconds_total", "process_resident_memory_bytes"} {
+		if !strings.Contains(recM.Body.String(), want) {
+			t.Fatalf("unexpected /metrics body missing %q:\n%s", want, recM.Body.String())
+		}
 	}
 }
 

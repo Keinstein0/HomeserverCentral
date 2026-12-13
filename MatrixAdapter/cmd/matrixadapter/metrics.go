@@ -1,23 +1,87 @@
 package main
 
 import (
-	"fmt"
-	"io"
-	"math"
-	"sync/atomic"
+	"net/http"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/collectors"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
-// adapterMetrics tracks Prometheus counters/gauges for MatrixAdapter without
-// adding external dependencies.
+// adapterMetrics exposes MatrixAdapter counters/gauges alongside standard Go
+// runtime and Linux process metrics (process_cpu_seconds_total,
+// process_resident_memory_bytes, etc.) via client_golang.
 type adapterMetrics struct {
-	notifySuccess atomic.Int64
-	notifyInvalid atomic.Int64
-	notifyError   atomic.Int64
+	reg            *prometheus.Registry
+	notifyMessages *prometheus.CounterVec
+	backupTriggers *prometheus.CounterVec
+	backupLastDur  prometheus.Gauge
+}
 
-	backupSuccess     atomic.Int64
-	backupError       atomic.Int64
-	backupLastDurBits atomic.Uint64
+func newAdapterMetrics(isConnected func() bool) *adapterMetrics {
+	reg := prometheus.NewRegistry()
+	reg.MustRegister(
+		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
+		collectors.NewGoCollector(),
+	)
+
+	reg.MustRegister(prometheus.NewGaugeFunc(
+		prometheus.GaugeOpts{
+			Name: "matrix_adapter_nats_connected",
+			Help: "Whether MatrixAdapter is connected to NATS (1 = connected, 0 = disconnected).",
+		},
+		func() float64 {
+			if isConnected == nil || isConnected() {
+				return 1
+			}
+			return 0
+		},
+	))
+
+	notifyMessages := prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "matrix_adapter_notify_messages_total",
+			Help: "Total notify events handled by status.",
+		},
+		[]string{"status"},
+	)
+	for _, status := range []string{"success", "invalid", "error"} {
+		notifyMessages.WithLabelValues(status).Add(0)
+	}
+
+	backupTriggers := prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "matrix_adapter_backup_triggers_total",
+			Help: "Total Tuwunel backup trigger events handled by status.",
+		},
+		[]string{"status"},
+	)
+	for _, status := range []string{"success", "error"} {
+		backupTriggers.WithLabelValues(status).Add(0)
+	}
+
+	backupLastDur := prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "matrix_adapter_backup_last_duration_seconds",
+		Help: "Duration of the most recent Tuwunel admin backup trigger in seconds.",
+	})
+
+	reg.MustRegister(notifyMessages, backupTriggers, backupLastDur)
+
+	return &adapterMetrics{
+		reg:            reg,
+		notifyMessages: notifyMessages,
+		backupTriggers: backupTriggers,
+		backupLastDur:  backupLastDur,
+	}
+}
+
+func (m *adapterMetrics) incNotify(status string) {
+	m.notifyMessages.WithLabelValues(status).Inc()
+}
+
+func (m *adapterMetrics) incBackup(status string) {
+	m.backupTriggers.WithLabelValues(status).Inc()
 }
 
 func (m *adapterMetrics) setBackupLastDuration(d time.Duration) {
@@ -25,38 +89,9 @@ func (m *adapterMetrics) setBackupLastDuration(d time.Duration) {
 	if sec < 0 {
 		sec = 0
 	}
-	m.backupLastDurBits.Store(math.Float64bits(sec))
+	m.backupLastDur.Set(sec)
 }
 
-func (m *adapterMetrics) writePrometheus(w io.Writer, natsConnected bool) {
-	conn := 0
-	if natsConnected {
-		conn = 1
-	}
-	lastDur := math.Float64frombits(m.backupLastDurBits.Load())
-
-	_, _ = fmt.Fprintf(w,
-		"# HELP matrix_adapter_nats_connected Whether MatrixAdapter is connected to NATS (1 = connected, 0 = disconnected).\n"+
-			"# TYPE matrix_adapter_nats_connected gauge\n"+
-			"matrix_adapter_nats_connected %d\n"+
-			"# HELP matrix_adapter_notify_messages_total Total notify events handled by status.\n"+
-			"# TYPE matrix_adapter_notify_messages_total counter\n"+
-			"matrix_adapter_notify_messages_total{status=\"success\"} %d\n"+
-			"matrix_adapter_notify_messages_total{status=\"invalid\"} %d\n"+
-			"matrix_adapter_notify_messages_total{status=\"error\"} %d\n"+
-			"# HELP matrix_adapter_backup_triggers_total Total Tuwunel backup trigger events handled by status.\n"+
-			"# TYPE matrix_adapter_backup_triggers_total counter\n"+
-			"matrix_adapter_backup_triggers_total{status=\"success\"} %d\n"+
-			"matrix_adapter_backup_triggers_total{status=\"error\"} %d\n"+
-			"# HELP matrix_adapter_backup_last_duration_seconds Duration of the most recent Tuwunel admin backup trigger in seconds.\n"+
-			"# TYPE matrix_adapter_backup_last_duration_seconds gauge\n"+
-			"matrix_adapter_backup_last_duration_seconds %.6f\n",
-		conn,
-		m.notifySuccess.Load(),
-		m.notifyInvalid.Load(),
-		m.notifyError.Load(),
-		m.backupSuccess.Load(),
-		m.backupError.Load(),
-		lastDur,
-	)
+func (m *adapterMetrics) handler() http.Handler {
+	return promhttp.HandlerFor(m.reg, promhttp.HandlerOpts{})
 }

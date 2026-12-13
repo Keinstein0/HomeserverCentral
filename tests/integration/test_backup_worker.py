@@ -36,10 +36,14 @@ def test_int_bkp_01_health_metrics_and_schedule(stack):
     direct_metrics = requests.get(f"{BACKUP_WORKER_URL}/metrics", timeout=10)
     assert direct_metrics.status_code == 200
     assert "backup_last_status" in direct_metrics.text
+    assert "process_cpu_seconds_total" in direct_metrics.text
+    assert "process_resident_memory_bytes" in direct_metrics.text
 
     via_caddy = requests.get("http://caddy:9100/metrics/backup", timeout=10)
     assert via_caddy.status_code == 200
     assert "backup_last_status" in via_caddy.text
+    assert "process_cpu_seconds_total" in via_caddy.text
+    assert "process_resident_memory_bytes" in via_caddy.text
 
     # Confirm JetStream BACKUPS stream exists with message scheduling enabled
     # and at least one stored schedule message.
