@@ -224,6 +224,11 @@ http://:9100 {
 		reverse_proxy matrix-adapter:5002
 	}
 
+	handle /metrics/nats {
+		rewrite * /metrics
+		reverse_proxy nats-exporter:7777
+	}
+
 	handle {
 		respond "Not Found" 404
 	}

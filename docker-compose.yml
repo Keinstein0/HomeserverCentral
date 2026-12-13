@@ -83,6 +83,23 @@ services:
       - nats_internal
     restart: unless-stopped
 
+  nats-exporter:
+    image: natsio/prometheus-nats-exporter:latest
+    container_name: ${COMPOSE_PROJECT_NAME:-homeserver}_nats-exporter
+    command:
+      - "-varz"
+      - "-connz"
+      - "-subz"
+      - "-jsz=all"
+      - "http://nats:8222"
+    depends_on:
+      nats:
+        condition: service_healthy
+    networks:
+      - nats_internal
+      - homeserver_internal
+    restart: unless-stopped
+
   # ============================================================
   # Matrix Adapter - Two-way Matrix <-> NATS bridge
   # ============================================================

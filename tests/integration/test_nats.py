@@ -1,11 +1,11 @@
-"""INT-NAT-01 through INT-NAT-03: NATS health, JetStream readiness, and pub/sub."""
+"""INT-NAT-01 through INT-NAT-04: NATS health, JetStream readiness, pub/sub, and exporter metrics."""
 
 import json
 import socket
 
 import requests
 
-from conftest import NATS_HOST, NATS_MONITOR_URL, NATS_PORT
+from conftest import NATS_EXPORTER_URL, NATS_HOST, NATS_MONITOR_URL, NATS_PORT
 
 
 # INT-NAT-01: NATS Self-Health
@@ -68,3 +68,12 @@ def test_int_nat_03_pubsub_roundtrip(stack):
         assert payload == "hello"
         pong = read_line()
         assert pong == "PONG"
+
+
+# INT-NAT-04: Prometheus NATS Exporter Sidecar (direct + via Caddy :9100)
+def test_int_nat_04_exporter_metrics(stack):
+    for url in [f"{NATS_EXPORTER_URL}/metrics", "http://caddy:9100/metrics/nats"]:
+        resp = requests.get(url, timeout=10)
+        assert resp.status_code == 200, f"{url} returned {resp.status_code}"
+        assert "gnatsd_varz_connections" in resp.text
+        assert "jetstream_" in resp.text
