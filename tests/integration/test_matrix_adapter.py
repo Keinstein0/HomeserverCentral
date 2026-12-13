@@ -53,3 +53,62 @@ def test_int_adp_01_notify_delivers_matrix_message(stack):
     assert any(m.get("body") == unique_msg for m in delivered), (
         f"Expected Matrix message {unique_msg!r} in tuwunel-mock, got: {delivered}"
     )
+
+
+# INT-ADP-02: NATS backup.tuwunel.requested -> admin command -> backup.tuwunel.snapshot_ready
+def test_int_adp_02_backup_request_emits_snapshot_ready(stack):
+    with socket.create_connection((NATS_HOST, NATS_PORT), timeout=5) as sock:
+        sock.settimeout(15)
+        buf = b""
+
+        def read_line():
+            nonlocal buf
+            while b"\r\n" not in buf:
+                chunk = sock.recv(4096)
+                assert chunk, "NATS closed connection unexpectedly"
+                buf += chunk
+            line, buf = buf.split(b"\r\n", 1)
+            return line.decode("utf-8")
+
+        def read_bytes(n: int) -> bytes:
+            nonlocal buf
+            while len(buf) < n:
+                chunk = sock.recv(4096)
+                assert chunk, "NATS closed connection unexpectedly"
+                buf += chunk
+            data, buf = buf[:n], buf[n:]
+            return data
+
+        # Consume server INFO banner, subscribe to snapshot_ready, trigger backup.
+        assert read_line().startswith("INFO ")
+        sock.sendall(
+            b'CONNECT {"verbose":false,"pedantic":false}\r\n'
+            b"SUB backup.tuwunel.snapshot_ready 1\r\n"
+            b"PUB backup.tuwunel.requested 2\r\n{}\r\n"
+        )
+
+        # Wait for the MSG delivered on backup.tuwunel.snapshot_ready.
+        while True:
+            line = read_line()
+            if line == "PING":
+                sock.sendall(b"PONG\r\n")
+                continue
+            if line.startswith("MSG backup.tuwunel.snapshot_ready "):
+                size = int(line.split()[-1])
+                raw = read_bytes(size)
+                _ = read_bytes(2)  # trailing \r\n
+                ev = json.loads(raw.decode("utf-8"))
+                assert ev.get("service") == "tuwunel"
+                assert "backup created successfully" in ev.get("reply", "").lower()
+                assert ev.get("completed_at")
+                break
+
+    # Verify the admin command was actually posted to Tuwunel's admin room.
+    resp = requests.get(f"{MOCK_URL}/__admin/messages", timeout=5)
+    assert resp.status_code == 200
+    messages = resp.json().get("messages", [])
+    assert any(
+        m.get("room_id") == "!admins:keinstein0.ch"
+        and m.get("body") == "!admin server backup-database"
+        for m in messages
+    ), f"Expected admin backup command in tuwunel-mock, got: {messages}"

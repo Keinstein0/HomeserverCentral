@@ -100,6 +100,7 @@ services:
       - MATRIX_SERVER_NAME=${MATRIX_SERVER_NAME:-keinstein0.ch}
       - MATRIX_ADAPTER_BOT_TOKEN=${MATRIX_ADAPTER_BOT_TOKEN:-test_adapter_bot_token}
       - DEFAULT_NOTIFY_TARGET=${DEFAULT_NOTIFY_TARGET:-alice}
+      - TUWUNEL_ADMIN_ROOM=${TUWUNEL_ADMIN_ROOM:-!admins:keinstein0.ch}
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:5002/healthz"]
       interval: 15s

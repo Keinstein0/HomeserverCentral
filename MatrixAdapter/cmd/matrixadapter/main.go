@@ -14,6 +14,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
+	"homeservercentral/matrixadapter/internal/backup"
 	"homeservercentral/matrixadapter/internal/matrix"
 	"homeservercentral/matrixadapter/internal/notify"
 )
@@ -21,7 +22,18 @@ import (
 const (
 	notifyStreamName   = "NOTIFICATIONS"
 	notifyConsumerName = "matrix-adapter-notify"
+	backupStreamName   = "BACKUPS"
+	backupConsumerName = "matrix-adapter-backup-tuwunel"
 )
+
+type jsPublisher struct {
+	js jetstream.JetStream
+}
+
+func (p jsPublisher) Publish(ctx context.Context, subject string, payload []byte) error {
+	_, err := p.js.Publish(ctx, subject, payload)
+	return err
+}
 
 func envOr(key, def string) string {
 	if v := os.Getenv(key); v != "" {
@@ -99,6 +111,54 @@ func setupNotifyConsumer(
 	})
 }
 
+func setupBackupConsumer(
+	ctx context.Context,
+	js jetstream.JetStream,
+	handler *backup.Handler,
+	logger *log.Logger,
+) (jetstream.ConsumeContext, error) {
+	stream, err := js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
+		Name:     backupStreamName,
+		Subjects: []string{"backup.>"},
+		Storage:  jetstream.FileStorage,
+		MaxAge:   7 * 24 * time.Hour,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	cons, err := stream.CreateOrUpdateConsumer(ctx, jetstream.ConsumerConfig{
+		Durable:       backupConsumerName,
+		AckPolicy:     jetstream.AckExplicitPolicy,
+		AckWait:       5 * time.Minute,
+		MaxDeliver:    3,
+		BackOff:       []time.Duration{30 * time.Second, 2 * time.Minute},
+		FilterSubject: backup.SubjectRequested,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return cons.Consume(func(msg jetstream.Msg) {
+		reqCtx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+		defer cancel()
+
+		logger.Printf("received backup trigger on %s", msg.Subject())
+		if err := handler.HandleRequest(reqCtx); err != nil {
+			logger.Printf("tuwunel backup trigger failed (will retry): %v", err)
+			if nakErr := msg.Nak(); nakErr != nil {
+				logger.Printf("failed to nak backup message: %v", nakErr)
+			}
+			return
+		}
+
+		logger.Printf("tuwunel snapshot ready -> published %s", backup.SubjectSnapshotReady)
+		if ackErr := msg.Ack(); ackErr != nil {
+			logger.Printf("failed to ack backup message: %v", ackErr)
+		}
+	})
+}
+
 func main() {
 	logger := log.New(os.Stdout, "matrix-adapter: ", log.LstdFlags|log.Lmsgprefix)
 
@@ -108,6 +168,7 @@ func main() {
 	serverName := envOr("MATRIX_SERVER_NAME", "keinstein0.ch")
 	botToken := os.Getenv("MATRIX_ADAPTER_BOT_TOKEN")
 	defaultTarget := os.Getenv("DEFAULT_NOTIFY_TARGET")
+	adminRoom := os.Getenv("TUWUNEL_ADMIN_ROOM")
 
 	matrixClient, err := matrix.NewClient(matrix.Config{
 		HomeserverURL: homeserverURL,
@@ -151,9 +212,24 @@ func main() {
 	}
 	defer consumeCtx.Stop()
 
+	var backupConsumeCtx jetstream.ConsumeContext
+	if adminRoom != "" {
+		backupHandler, err := backup.NewHandler(matrixClient, jsPublisher{js: js}, adminRoom)
+		if err != nil {
+			logger.Fatalf("backup handler config error: %v", err)
+		}
+		backupConsumeCtx, err = setupBackupConsumer(ctx, js, backupHandler, logger)
+		if err != nil {
+			logger.Fatalf("setup backup consumer error: %v", err)
+		}
+		defer backupConsumeCtx.Stop()
+	} else {
+		logger.Println("TUWUNEL_ADMIN_ROOM not set; tuwunel backup trigger consumer disabled")
+	}
+
 	logger.Printf(
-		"started (port=%s nats=%s homeserver=%s default_target=%q)",
-		port, natsURL, homeserverURL, defaultTarget,
+		"started (port=%s nats=%s homeserver=%s default_target=%q admin_room=%q)",
+		port, natsURL, homeserverURL, defaultTarget, adminRoom,
 	)
 
 	srv := &http.Server{
@@ -175,6 +251,9 @@ func main() {
 	case <-ctx.Done():
 		logger.Println("shutdown signal received, draining...")
 		consumeCtx.Stop()
+		if backupConsumeCtx != nil {
+			backupConsumeCtx.Stop()
+		}
 		if err := nc.Drain(); err != nil {
 			logger.Printf("nats drain failed: %v", err)
 		}

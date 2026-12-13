@@ -43,7 +43,7 @@ import json
 import logging
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse, unquote
+from urllib.parse import parse_qs, urlparse, unquote
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("mock-tuwunel")
@@ -65,6 +65,7 @@ USERS = {
 # room alias -> room_id
 ROOM_ALIASES = {
     "#status-viewers:keinstein0.ch": "!statusroom:keinstein0.ch",
+    "#admins:keinstein0.ch": "!admins:keinstein0.ch",
 }
 
 # room_id -> { joined, power_levels }
@@ -81,6 +82,13 @@ ROOMS = {
                 "@admin:keinstein0.ch": 100,
             },
         },
+    },
+    "!admins:keinstein0.ch": {
+        "joined": {
+            "@adapter-bot:keinstein0.ch": {"display_name": "adapter-bot"},
+            "@tuwunel:keinstein0.ch": {"display_name": "tuwunel"},
+        },
+        "power_levels": {"users_default": 100, "users": {}},
     },
 }
 
@@ -106,9 +114,10 @@ REQUEST_COUNTS = {
 }
 _state_lock = threading.Lock()
 
-# In-memory state for MatrixAdapter DM/messaging integration tests.
+# In-memory state for MatrixAdapter DM/messaging + /sync integration tests.
 DIRECT_ACCOUNT_DATA = {}
 SENT_MESSAGES = []
+TIMELINE_EVENTS = []
 _next_room_seq = 1
 _next_event_seq = 1
 
@@ -176,9 +185,26 @@ class MockHandler(BaseHTTPRequestHandler):
                 send_json(self, 200, {"messages": list(SENT_MESSAGES)})
             return
 
-        # --- MatrixAdapter: whoami + m.direct account data -------------
+        # --- MatrixAdapter: whoami + m.direct + /sync ------------------
         if path == "/_matrix/client/v3/account/whoami":
             send_json(self, 200, {"user_id": f"@adapter-bot:{SERVER_NAME}"})
+            return
+        if path == "/_matrix/client/v3/sync":
+            qs = parse_qs(urlparse(self.path).query)
+            since_raw = qs.get("since", [""])[0]
+            try:
+                since_seq = int(since_raw) if since_raw else None
+            except ValueError:
+                since_seq = 0
+            with _state_lock:
+                next_batch = str(len(TIMELINE_EVENTS))
+                join_rooms = {}
+                if since_seq is not None:
+                    for item in TIMELINE_EVENTS[since_seq:]:
+                        rid = item["room_id"]
+                        join_rooms.setdefault(rid, {"timeline": {"events": []}})
+                        join_rooms[rid]["timeline"]["events"].append(item["event"])
+            send_json(self, 200, {"next_batch": next_batch, "rooms": {"join": join_rooms}})
             return
         if path.startswith("/_matrix/client/v3/user/") and path.endswith("/account_data/m.direct"):
             with _state_lock:
@@ -333,6 +359,7 @@ class MockHandler(BaseHTTPRequestHandler):
             global _next_event_seq
             room_id = path[len(prefix):path.index(marker)]
             body = self._read_body()
+            msg_body = body.get("body", "")
             with _state_lock:
                 event_id = f"$evt{_next_event_seq}"
                 _next_event_seq += 1
@@ -340,8 +367,35 @@ class MockHandler(BaseHTTPRequestHandler):
                     "event_id": event_id,
                     "room_id": room_id,
                     "msgtype": body.get("msgtype"),
-                    "body": body.get("body"),
+                    "body": msg_body,
                 })
+                TIMELINE_EVENTS.append({
+                    "room_id": room_id,
+                    "event": {
+                        "event_id": event_id,
+                        "sender": f"@adapter-bot:{SERVER_NAME}",
+                        "type": "m.room.message",
+                        "content": {"msgtype": body.get("msgtype"), "body": msg_body},
+                    },
+                })
+                # Simulate Tuwunel replying in the admin room to backup-database.
+                if room_id == f"!admins:{SERVER_NAME}" and msg_body == "!admin server backup-database":
+                    reply_id = f"$evt{_next_event_seq}"
+                    _next_event_seq += 1
+                    reply_text = (
+                        "Error: failed to create database backup (simulated failure)"
+                        if FAILURE_MODE
+                        else "Database backup created successfully"
+                    )
+                    TIMELINE_EVENTS.append({
+                        "room_id": room_id,
+                        "event": {
+                            "event_id": reply_id,
+                            "sender": f"@tuwunel:{SERVER_NAME}",
+                            "type": "m.room.message",
+                            "content": {"msgtype": "m.notice", "body": reply_text},
+                        },
+                    })
             send_json(self, 200, {"event_id": event_id})
             return
 
