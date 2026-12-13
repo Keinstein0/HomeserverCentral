@@ -54,6 +54,13 @@ def test_int_adp_01_notify_delivers_matrix_message(stack):
         f"Expected Matrix message {unique_msg!r} in tuwunel-mock, got: {delivered}"
     )
 
+    # Metrics endpoint should report NATS connected and >= 1 successful notify.
+    for url in [f"{MATRIX_ADAPTER_URL}/metrics", "http://caddy:9100/metrics/matrix-adapter"]:
+        m_resp = requests.get(url, timeout=10)
+        assert m_resp.status_code == 200
+        assert "matrix_adapter_nats_connected 1" in m_resp.text
+        assert 'matrix_adapter_notify_messages_total{status="success"}' in m_resp.text
+
 
 # INT-ADP-02: NATS backup.tuwunel.requested -> admin command -> backup.tuwunel.snapshot_ready
 def test_int_adp_02_backup_request_emits_snapshot_ready(stack):

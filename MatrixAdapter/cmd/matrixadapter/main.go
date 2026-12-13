@@ -42,7 +42,7 @@ func envOr(key, def string) string {
 	return def
 }
 
-func newMux(isReady func() bool) *http.ServeMux {
+func newMux(isReady func() bool, m *adapterMetrics) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		if isReady != nil && !isReady() {
@@ -53,6 +53,11 @@ func newMux(isReady func() bool) *http.ServeMux {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
 	})
+	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+		connected := isReady == nil || isReady()
+		m.writePrometheus(w, connected)
+	})
 	return mux
 }
 
@@ -60,6 +65,7 @@ func setupNotifyConsumer(
 	ctx context.Context,
 	js jetstream.JetStream,
 	handler *notify.Handler,
+	m *adapterMetrics,
 	logger *log.Logger,
 ) (jetstream.ConsumeContext, error) {
 	stream, err := js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
@@ -91,12 +97,14 @@ func setupNotifyConsumer(
 		eventID, err := handler.Handle(sendCtx, msg.Data())
 		if err != nil {
 			if errors.Is(err, notify.ErrInvalidPayload) {
+				m.notifyInvalid.Add(1)
 				logger.Printf("dropping invalid notify message on %s: %v", msg.Subject(), err)
 				if termErr := msg.Term(); termErr != nil {
 					logger.Printf("failed to term message: %v", termErr)
 				}
 				return
 			}
+			m.notifyError.Add(1)
 			logger.Printf("failed to deliver notify message on %s (will retry): %v", msg.Subject(), err)
 			if nakErr := msg.Nak(); nakErr != nil {
 				logger.Printf("failed to nak message: %v", nakErr)
@@ -104,6 +112,7 @@ func setupNotifyConsumer(
 			return
 		}
 
+		m.notifySuccess.Add(1)
 		logger.Printf("delivered notify message on %s -> matrix event %s", msg.Subject(), eventID)
 		if ackErr := msg.Ack(); ackErr != nil {
 			logger.Printf("failed to ack message: %v", ackErr)
@@ -115,6 +124,7 @@ func setupBackupConsumer(
 	ctx context.Context,
 	js jetstream.JetStream,
 	handler *backup.Handler,
+	m *adapterMetrics,
 	logger *log.Logger,
 ) (jetstream.ConsumeContext, error) {
 	stream, err := js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
@@ -145,8 +155,11 @@ func setupBackupConsumer(
 		reqCtx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 		defer cancel()
 
+		start := time.Now()
 		logger.Printf("received backup trigger on %s", msg.Subject())
 		if err := handler.HandleRequest(reqCtx); err != nil {
+			m.backupError.Add(1)
+			m.setBackupLastDuration(time.Since(start))
 			logger.Printf("tuwunel backup trigger failed (will retry): %v", err)
 			if nakErr := msg.Nak(); nakErr != nil {
 				logger.Printf("failed to nak backup message: %v", nakErr)
@@ -154,6 +167,8 @@ func setupBackupConsumer(
 			return
 		}
 
+		m.backupSuccess.Add(1)
+		m.setBackupLastDuration(time.Since(start))
 		logger.Printf("tuwunel snapshot ready -> published %s", backup.SubjectSnapshotReady)
 		if ackErr := msg.Ack(); ackErr != nil {
 			logger.Printf("failed to ack backup message: %v", ackErr)
@@ -207,8 +222,10 @@ func main() {
 		logger.Fatalf("jetstream init error: %v", err)
 	}
 
+	m := &adapterMetrics{}
+
 	notifyHandler := notify.NewHandler(matrixClient, defaultTarget)
-	consumeCtx, err := setupNotifyConsumer(ctx, js, notifyHandler, logger)
+	consumeCtx, err := setupNotifyConsumer(ctx, js, notifyHandler, m, logger)
 	if err != nil {
 		logger.Fatalf("setup notify consumer error: %v", err)
 	}
@@ -220,7 +237,7 @@ func main() {
 		if err != nil {
 			logger.Fatalf("backup handler config error: %v", err)
 		}
-		backupConsumeCtx, err = setupBackupConsumer(ctx, js, backupHandler, logger)
+		backupConsumeCtx, err = setupBackupConsumer(ctx, js, backupHandler, m, logger)
 		if err != nil {
 			logger.Fatalf("setup backup consumer error: %v", err)
 		}
@@ -236,7 +253,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              ":" + port,
-		Handler:           newMux(nc.IsConnected),
+		Handler:           newMux(nc.IsConnected, m),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

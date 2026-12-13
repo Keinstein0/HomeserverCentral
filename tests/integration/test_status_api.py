@@ -65,6 +65,7 @@ def test_int_prm_04_targets_api(stack):
         "caddy",
         "tuwunel",
         "backup-worker",
+        "matrix-adapter",
     }
     assert expected_jobs.issubset(job_names)
 
