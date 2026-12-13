@@ -35,12 +35,19 @@ jobs:
         with:
           node-version: "24"
 
-      # --- Matrix Adapter (Go) ---
+      # --- Matrix Adapter & Backup Worker (Go) ---
       - name: golangci-lint (Matrix Adapter)
         uses: golangci/golangci-lint-action@v7
         with:
           version: latest
           working-directory: MatrixAdapter
+          args: --config .golangci.yml ./...
+
+      - name: golangci-lint (Backup Worker)
+        uses: golangci/golangci-lint-action@v7
+        with:
+          version: latest
+          working-directory: BackupWorker
           args: --config .golangci.yml ./...
 
       # --- Auth Service (Python) ---
@@ -90,9 +97,13 @@ jobs:
         with:
           node-version: "24"
 
-      # --- Matrix Adapter (Go) ---
+      # --- Matrix Adapter & Backup Worker (Go) ---
       - name: Go unit tests (Matrix Adapter)
         working-directory: MatrixAdapter
+        run: go test -v -race ./...
+
+      - name: Go unit tests (Backup Worker)
+        working-directory: BackupWorker
         run: go test -v -race ./...
 
       # --- Auth Service (Python) ---

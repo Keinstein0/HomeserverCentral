@@ -214,6 +214,11 @@ http://:9100 {
 		reverse_proxy matrix-auth-gateway:5000
 	}
 
+	handle /metrics/backup {
+		rewrite * /metrics
+		reverse_proxy backup-worker:5003
+	}
+
 	handle {
 		respond "Not Found" 404
 	}

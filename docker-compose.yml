@@ -116,6 +116,43 @@ services:
     restart: unless-stopped
 
   # ============================================================
+  # Backup Worker - NATS-scheduled restic backup service
+  # ============================================================
+  # In dev/test, backs up a lightweight read-only sample directory
+  # into an isolated local restic volume so CI runs real restic
+  # init + backup + forget/prune with zero internet access.
+  backup-worker:
+    build:
+      context: ./BackupWorker
+      dockerfile: Dockerfile
+    container_name: ${COMPOSE_PROJECT_NAME:-homeserver}_backup-worker
+    environment:
+      - PORT=5003
+      - NATS_URL=nats://nats:4222
+      - RESTIC_REPOSITORY=${RESTIC_REPOSITORY:-/restic-repo}
+      - RESTIC_PASSWORD=${RESTIC_PASSWORD:-test_restic_password}
+      - BACKUP_SCHEDULE=${BACKUP_SCHEDULE:-0 3 * * *}
+      - BACKUP_TZ=${BACKUP_TZ:-Europe/Zurich}
+      - BACKUP_KEEP_DAILY=${BACKUP_KEEP_DAILY:-7}
+      - BACKUP_SOURCE_PATHS=/backup-sources/tuwunel-db
+    volumes:
+      - ./Prometheus:/backup-sources/tuwunel-db:ro
+      - backup_test_repo:/restic-repo
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:5003/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    depends_on:
+      nats:
+        condition: service_healthy
+    networks:
+      - nats_internal
+      - homeserver_internal
+    restart: unless-stopped
+
+  # ============================================================
   # Homepage - static frontend container (nginx, micro-frontend)
   # ============================================================
   # Serves the compiled SvelteKit static bundle via nginx (see
@@ -300,3 +337,4 @@ volumes:
   caddy_config:
   prometheus_data:
   nats_data:
+  backup_test_repo:

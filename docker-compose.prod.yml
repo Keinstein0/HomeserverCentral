@@ -183,6 +183,44 @@ services:
       - proxy-net
     restart: unless-stopped
 
+  # ============================================================
+  # Backup Worker - NATS-scheduled restic backup service (GHCR)
+  # ============================================================
+  # Registers the daily NATS 2.14 schedule, waits for
+  # backup.tuwunel.snapshot_ready, uploads encrypted snapshots via
+  # restic, and publishes notify.backup. Source dirs are mounted
+  # read-only (:ro); restores are strictly manual CLI runs.
+  backup-worker:
+    image: ghcr.io/keinstein0/backup-worker:latest
+    container_name: homeserver_backup-worker
+    environment:
+      - PORT=5003
+      - NATS_URL=nats://nats:4222
+      - RESTIC_REPOSITORY=${RESTIC_REPOSITORY}
+      - RESTIC_PASSWORD=${RESTIC_PASSWORD}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-}
+      - BACKUP_SCHEDULE=${BACKUP_SCHEDULE:-0 3 * * *}
+      - BACKUP_TZ=${BACKUP_TZ:-Europe/Zurich}
+      - BACKUP_KEEP_DAILY=${BACKUP_KEEP_DAILY:-7}
+      - BACKUP_SOURCE_PATHS=/backup-sources/tuwunel-db,/backup-sources/tuwunel-media
+    volumes:
+      - ${TUWUNEL_BACKUP_DIR}:/backup-sources/tuwunel-db:ro
+      - ${TUWUNEL_MEDIA_DIR}:/backup-sources/tuwunel-media:ro
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:5003/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    depends_on:
+      nats:
+        condition: service_healthy
+    networks:
+      - nats_internal
+      - homeserver_internal
+    restart: unless-stopped
+
 networks:
   # Fixed network name so the tuwunel homeserver container (its own compose
   # project) can join via `docker network connect proxy-net ...`.

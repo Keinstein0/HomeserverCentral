@@ -118,10 +118,12 @@ func setupBackupConsumer(
 	logger *log.Logger,
 ) (jetstream.ConsumeContext, error) {
 	stream, err := js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
-		Name:     backupStreamName,
-		Subjects: []string{"backup.>"},
-		Storage:  jetstream.FileStorage,
-		MaxAge:   7 * 24 * time.Hour,
+		Name:              backupStreamName,
+		Subjects:          []string{"backup.>", "schedules.backup.>"},
+		Storage:           jetstream.FileStorage,
+		MaxAge:            7 * 24 * time.Hour,
+		AllowMsgSchedules: true,
+		AllowRollup:       true,
 	})
 	if err != nil {
 		return nil, err

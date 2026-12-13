@@ -92,6 +92,31 @@ Unit tests run isolated from the network, with zero external dependencies, execu
   npm run test # (Vitest suite)
   ```
 
+### 2.4 Matrix Adapter (Go)
+- **Scope**:
+  - `cmd/matrixadapter`: `/healthz` readiness (`200` when connected to NATS, `503` when disconnected).
+  - `internal/matrix`: Client config validation, user ID normalization, room alias caching, DM room creation & `m.direct` persistence across restarts, and `/_matrix/client/v3/sync` reply polling (ignoring bot self-echo).
+  - `internal/notify`: JSON and plain-text payload parsing, `DEFAULT_NOTIFY_TARGET` fallback, invalid-payload rejection (`ErrInvalidPayload` -> JetStream `Term`), and transient error propagation (`Nak`).
+  - `internal/backup`: Hardcoded `!admin server backup-database` command dispatch, `backup.tuwunel.snapshot_ready` emission on success, and `notify.backup` alert emission on Tuwunel error or timeout.
+- **Execution Command**:
+  ```bash
+  cd MatrixAdapter
+  go test -v -race ./...
+  golangci-lint run --config .golangci.yml ./...
+  ```
+
+### 2.5 Backup Worker (Go + restic)
+- **Scope**:
+  - `cmd/backupworker`: `/healthz` readiness and Prometheus `/metrics` exposition.
+  - `internal/restic`: `restic` CLI wrapper validation, automatic `restic init` when repository is uninitialized, source-path filtering, `backup`/`forget --prune`/`restore` argument construction.
+  - `internal/worker`: NATS 2.14 schedule normalization (`5-field` -> `6-field` cron, `@daily`, `@every`), `backup.tuwunel.snapshot_ready` execution flow, Prometheus metric updates (`backup_runs_total`, `backup_last_status`, `backup_last_duration_seconds`), and `notify.backup` notifications on success/failure.
+- **Execution Command**:
+  ```bash
+  cd BackupWorker
+  go test -v -race ./...
+  golangci-lint run --config .golangci.yml ./...
+  ```
+
 ---
 
 ## 3. Integration Testing Scenarios (Phase 2)
@@ -114,11 +139,19 @@ Integration tests spin up the containerized stack using `docker compose --profil
 | **INT-PRM-01** | Prometheus | Service Self-Health | Probe `GET http://prometheus:9090/-/healthy`. | HTTP 200 OK; Prometheus reports healthy. |
 | **INT-PRM-02** | Prometheus | Service Readiness | Probe `GET http://prometheus:9090/-/ready`. | HTTP 200 OK; Prometheus reports ready. |
 | **INT-PRM-03** | Prometheus | Query API | Query `GET /api/v1/query?query=up` on Prometheus. | HTTP 200 OK; `"status": "success"` with non-empty `result`. |
-| **INT-PRM-04** | Prometheus | Targets API | Query `GET /api/v1/targets` on Prometheus. | HTTP 200 OK; `"status": "success"` with `prometheus` job in `activeTargets`. |
+| **INT-PRM-04** | Prometheus | Targets API | Query `GET /api/v1/targets` on Prometheus. | HTTP 200 OK; `"status": "success"` with all 6 jobs (`prometheus`, `matrix-auth-gateway`, `homepage`, `caddy`, `tuwunel`, `backup-worker`) registered in `activeTargets`. |
 | **INT-PRM-05** | Prometheus | Protected Status Access | Attempt to access Prometheus through Caddy protected route (`/api/status/-/healthy`) without login cookie. | HTTP 302 Redirect to `/login.html`. Access granted (HTTP 200 OK) with valid session cookie. |
-| **INT-HOM-01** | Homepage | Static Build Delivery | Caddy serves static production build of Homepage from `/apps/homepage`. | HTTP 200 OK for `index.html`; static assets load with correct MIME types (`text/html`, `application/javascript`). |
+| **INT-PRM-06** | Prometheus / Auth Gateway | Tuwunel Health Probe | Verify `tuwunel-mock` returns `404` on `/metrics` (matching real Tuwunel), probe `GET /metrics/tuwunel` directly and through Caddy `:9100`, toggle `mock-tuwunel` failure mode, and recover. | Exports `tuwunel_up 1` when healthy, flips to `tuwunel_up 0` under failure, and returns to `tuwunel_up 1` after recovery. |
+| **INT-NAT-01** | NATS | Broker Self-Health | Probe `GET http://nats:8222/healthz`. | HTTP 200 OK with `{"status": "ok"}`. |
+| **INT-NAT-02** | NATS | JetStream Readiness | Query `/varz` and `/jsz` on NATS monitoring port `8222`. | `server_name == "homeserver-nats"`, JetStream enabled, `store_dir == "/data/jetstream"`, non-zero memory/storage limits. |
+| **INT-NAT-03** | NATS | TCP Protocol & Pub/Sub | Open raw TCP socket to `nats:4222`, inspect `INFO` banner, subscribe and publish a ping message. | `INFO` advertises `"jetstream": true`; published `MSG` + `PONG` returned cleanly. |
+| **INT-ADP-01** | Matrix Adapter | NATS `notify` -> Matrix DM | Probe `/healthz`, publish JSON `{"target":"alice","message":"..."}` to NATS `notify`, inspect `tuwunel-mock` `/__admin/messages`. | MatrixAdapter creates/reuses DM room and delivers the message to `tuwunel-mock`. |
+| **INT-ADP-02** | Matrix Adapter | Tuwunel Backup Trigger | Subscribe to `backup.tuwunel.snapshot_ready`, publish `backup.tuwunel.requested` on NATS. | MatrixAdapter posts `!admin server backup-database` in `!admins:keinstein0.ch`, reads Tuwunel's `/sync` reply, and emits `backup.tuwunel.snapshot_ready`. |
+| **INT-BKP-01** | Backup Worker | Health, Metrics & Schedule | Probe `/healthz`, `/metrics` (direct and via `caddy:9100/metrics/backup`), and NATS `/jsz?streams=true`. | HTTP 200 with `backup_last_status` metric; JetStream `BACKUPS` stream exists with `allow_msg_schedules: true` and registered schedule message. |
+| **INT-BKP-02** | Backup Worker + Matrix Adapter | End-to-End Backup Pipeline | Publish `backup.tuwunel.requested` on NATS; wait for restic run and completion DM. | Full choreography succeeds: Tuwunel admin backup -> `snapshot_ready` -> real `restic` init/backup/prune -> `backup_last_status{job="tuwunel"} 1` -> Matrix completion notification delivered to `tuwunel-mock`. |
+| **INT-HOM-01** | Homepage | Static Build Delivery | Caddy serves static production build of Homepage from the `homepage` nginx container. | HTTP 200 OK for `/`, `/auth-assets/style.css`, and `/auth-assets/loginForm.js` with correct MIME types. |
 | **INT-CMP-01** | Docker Compose | Compose Config Validation | Run `docker compose config` and `docker compose --profile test config`. | Configuration validates with exit code 0; volume/network references resolve cleanly. |
-| **INT-CMP-02** | Docker Compose | Healthcheck Cascading | Verify startup order: `caddy` waits until `matrix-auth-gateway` reports `healthy`, and `prometheus` reports `healthy`. | Services transition to `healthy` state without restarting or crashing. |
+| **INT-CMP-02** | Docker Compose | Healthcheck Cascading | Poll `docker compose ps` until all healthchecked containers report healthy (`matrix-auth-gateway`, `prometheus`, `caddy`, `nats`, `matrix-adapter`, `backup-worker`) and `tuwunel-mock` is up. | All services transition to `healthy` state without restarting or crashing. |
 
 ---
 
@@ -126,20 +159,22 @@ Integration tests spin up the containerized stack using `docker compose --profil
 
 ### Automated CI Pipeline Sequence
 1. **Lint & Static Analysis**:
+   - `golangci-lint` (Matrix Adapter, Backup Worker)
    - `flake8` / `black` (Auth Service)
-   - `svelte-check` / `eslint` (Homepage)
+   - `svelte-check` (Homepage)
 2. **Run Unit Tests**:
-   - Python unit tests (`pytest`)
-   - SvelteKit tests (`vitest run`)
+   - Go unit tests with `-race` (`MatrixAdapter`, `BackupWorker`)
+   - Python unit tests (`pytest` in `AuthService`)
+   - SvelteKit build + Vitest (`Homepage`)
 3. **Build & Spin Up Test Containers**:
    ```bash
-   docker compose --profile test up -d --build
+   docker compose --profile test --env-file .env.test up -d --build
    ```
 4. **Wait for Healthchecks**:
-   Poll container health until `matrix-auth-gateway`, `prometheus`, and `caddy` are all healthy.
+   `conftest.py` waits until `tuwunel-mock`, `matrix-auth-gateway`, `prometheus`, `nats`, `matrix-adapter`, `backup-worker`, and `caddy` are all reachable.
 5. **Run Integration Suite**:
-   Execute integration test script (using `pytest` or Go test runner) asserting scenarios `INT-CAD-01` through `INT-CMP-02`.
+   Execute the in-network `test-runner` container asserting `INT-CAD-*`, `INT-AUT-*`, `INT-PRM-*`, `INT-NAT-*`, `INT-ADP-*`, `INT-BKP-*`, `INT-HOM-01`, and `INT-CMP-*`.
 6. **Teardown**:
    ```bash
-   docker compose --profile test down -v
+   docker compose --profile test --env-file .env.test down -v
    ```
