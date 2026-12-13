@@ -20,6 +20,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -29,6 +34,21 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "24"
+
+      # --- Matrix Adapter & Backup Worker (Go) ---
+      - name: golangci-lint (Matrix Adapter)
+        uses: golangci/golangci-lint-action@v7
+        with:
+          version: latest
+          working-directory: MatrixAdapter
+          args: --config .golangci.yml ./...
+
+      - name: golangci-lint (Backup Worker)
+        uses: golangci/golangci-lint-action@v7
+        with:
+          version: latest
+          working-directory: BackupWorker
+          args: --config .golangci.yml ./...
 
       # --- Auth Service (Python) ---
       - name: Install Python linters
@@ -62,6 +82,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -71,6 +96,15 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "24"
+
+      # --- Matrix Adapter & Backup Worker (Go) ---
+      - name: Go unit tests (Matrix Adapter)
+        working-directory: MatrixAdapter
+        run: go test -v -race ./...
+
+      - name: Go unit tests (Backup Worker)
+        working-directory: BackupWorker
+        run: go test -v -race ./...
 
       # --- Auth Service (Python) ---
       - name: Install Auth Service dev deps

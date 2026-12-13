@@ -1,0 +1,20 @@
+# golangci-lint configuration for MatrixAdapter (v2 format).
+# Run with: golangci-lint run --config .golangci.yml ./...
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

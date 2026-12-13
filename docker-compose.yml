@@ -57,6 +57,119 @@ services:
     restart: unless-stopped
 
   # ============================================================
+  # NATS - Internal Message Broker (JetStream + Schedules)
+  # ============================================================
+  # Client port 4222 and HTTP monitor port 8222 are published here
+  # for local dev/debugging only; prod publishes no host ports.
+  nats:
+    image: nats:2.14-alpine
+    container_name: ${COMPOSE_PROJECT_NAME:-homeserver}_nats
+    ports:
+      - "4222:4222"
+      - "8222:8222"
+    volumes:
+      - ./NATS/nats-server.conf:/etc/nats/nats-server.conf:ro
+      - nats_data:/data
+    command:
+      - "-c"
+      - "/etc/nats/nats-server.conf"
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:8222/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    networks:
+      - nats_internal
+    restart: unless-stopped
+
+  nats-exporter:
+    image: natsio/prometheus-nats-exporter:latest
+    container_name: ${COMPOSE_PROJECT_NAME:-homeserver}_nats-exporter
+    command:
+      - "-varz"
+      - "-connz"
+      - "-subz"
+      - "-jsz=all"
+      - "http://nats:8222"
+    depends_on:
+      nats:
+        condition: service_healthy
+    networks:
+      - nats_internal
+      - homeserver_internal
+    restart: unless-stopped
+
+  # ============================================================
+  # Matrix Adapter - Two-way Matrix <-> NATS bridge
+  # ============================================================
+  # Connects to NATS on nats_internal and to tuwunel-mock on
+  # homeserver_internal during dev/test runs.
+  matrix-adapter:
+    build:
+      context: ./MatrixAdapter
+      dockerfile: Dockerfile
+    container_name: ${COMPOSE_PROJECT_NAME:-homeserver}_matrix-adapter
+    environment:
+      - PORT=5002
+      - NATS_URL=nats://nats:4222
+      - HOMESERVER_URL=${HOMESERVER_URL:-http://tuwunel:8008}
+      - MATRIX_SERVER_NAME=${MATRIX_SERVER_NAME:-keinstein0.ch}
+      - MATRIX_ADAPTER_BOT_TOKEN=${MATRIX_ADAPTER_BOT_TOKEN:-test_adapter_bot_token}
+      - DEFAULT_NOTIFY_TARGET=${DEFAULT_NOTIFY_TARGET:-alice}
+      - TUWUNEL_ADMIN_ROOM=${TUWUNEL_ADMIN_ROOM:-!admins:keinstein0.ch}
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:5002/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    depends_on:
+      nats:
+        condition: service_healthy
+    networks:
+      - nats_internal
+      - homeserver_internal
+    restart: unless-stopped
+
+  # ============================================================
+  # Backup Worker - NATS-scheduled restic backup service
+  # ============================================================
+  # In dev/test, backs up a lightweight read-only sample directory
+  # into an isolated local restic volume so CI runs real restic
+  # init + backup + forget/prune with zero internet access.
+  backup-worker:
+    build:
+      context: ./BackupWorker
+      dockerfile: Dockerfile
+    container_name: ${COMPOSE_PROJECT_NAME:-homeserver}_backup-worker
+    environment:
+      - PORT=5003
+      - NATS_URL=nats://nats:4222
+      - RESTIC_REPOSITORY=${RESTIC_REPOSITORY:-/restic-repo}
+      - RESTIC_PASSWORD=${RESTIC_PASSWORD:-test_restic_password}
+      - BACKUP_SCHEDULE=${BACKUP_SCHEDULE:-0 3 * * *}
+      - BACKUP_TZ=${BACKUP_TZ:-Europe/Zurich}
+      - BACKUP_KEEP_DAILY=${BACKUP_KEEP_DAILY:-7}
+      - BACKUP_SOURCE_PATHS=/backup-sources/tuwunel-db
+    volumes:
+      - ./Prometheus:/backup-sources/tuwunel-db:ro
+      - backup_test_repo:/restic-repo
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:5003/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    depends_on:
+      nats:
+        condition: service_healthy
+    networks:
+      - nats_internal
+      - homeserver_internal
+    restart: unless-stopped
+
+  # ============================================================
   # Homepage - static frontend container (nginx, micro-frontend)
   # ============================================================
   # Serves the compiled SvelteKit static bundle via nginx (see
@@ -195,6 +308,7 @@ services:
     networks:
       - homeserver_internal
       - prometheus_metrics
+      - nats_internal
     profiles:
       - runner
 
@@ -229,9 +343,15 @@ networks:
   # Not marked `internal: true` here so host port 9090 remains reachable in dev.
   prometheus_metrics:
     driver: bridge
+  # Mirrors prod message-bus isolation (NATS + pub/sub workers, plus test-runner).
+  # Not marked `internal: true` here so host ports 4222/8222 remain reachable in dev.
+  nats_internal:
+    driver: bridge
 
 volumes:
   homepage_node_modules:
   caddy_data:
   caddy_config:
   prometheus_data:
+  nats_data:
+  backup_test_repo:

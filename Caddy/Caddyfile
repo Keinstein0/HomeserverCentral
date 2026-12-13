@@ -214,6 +214,21 @@ http://:9100 {
 		reverse_proxy matrix-auth-gateway:5000
 	}
 
+	handle /metrics/backup {
+		rewrite * /metrics
+		reverse_proxy backup-worker:5003
+	}
+
+	handle /metrics/matrix-adapter {
+		rewrite * /metrics
+		reverse_proxy matrix-adapter:5002
+	}
+
+	handle /metrics/nats {
+		rewrite * /metrics
+		reverse_proxy nats-exporter:7777
+	}
+
 	handle {
 		respond "Not Found" 404
 	}

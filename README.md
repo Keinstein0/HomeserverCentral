@@ -191,6 +191,7 @@ git push main
 
 | Document | Contents |
 |---|---|
+| [`ARCHITECTURE.md`](./ARCHITECTURE.md) | Full container/network topology graphs, event flows, security model, and per-service endpoint/NATS/metrics reference |
 | [`TESTING.md`](./TESTING.md) | Testing strategy, unit-test scopes, and the full integration-scenario table |
 | [`CONTINUOUS_DEPLOYMENT.md`](./CONTINUOUS_DEPLOYMENT.md) | CD architecture (micro-frontend hybrid), webhook security model, roadmap |
 | [`StatusAPI/designfile.md`](./StatusAPI/designfile.md) | Status API architecture: checkers, caching, singleflight, registry |
