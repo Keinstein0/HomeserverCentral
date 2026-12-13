@@ -1,9 +1,10 @@
 package worker
 
 import (
-	"bytes"
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -42,6 +43,12 @@ func (f *fakePub) Publish(_ context.Context, subject string, payload []byte) err
 	return nil
 }
 
+func scrapeMetrics(h *Handler) string {
+	rec := httptest.NewRecorder()
+	h.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	return rec.Body.String()
+}
+
 func TestHandleSnapshotReadySuccess(t *testing.T) {
 	eng := &fakeEngine{}
 	pub := &fakePub{}
@@ -72,14 +79,14 @@ func TestHandleSnapshotReadySuccess(t *testing.T) {
 		t.Fatalf("expected success message, got %s", pub.records[0].payload)
 	}
 
-	var buf bytes.Buffer
-	h.WriteMetrics(&buf)
-	out := buf.String()
+	out := scrapeMetrics(h)
 	for _, want := range []string{
 		`backup_runs_total{job="tuwunel",status="success"} 1`,
 		`backup_runs_total{job="tuwunel",status="failure"} 0`,
 		`backup_last_status{job="tuwunel"} 1`,
-		`backup_last_duration_seconds{job="tuwunel"} 4.000000`,
+		`backup_last_duration_seconds{job="tuwunel"} 4`,
+		"process_cpu_seconds_total",
+		"process_resident_memory_bytes",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("metrics missing %q:\n%s", want, out)
@@ -103,9 +110,7 @@ func TestHandleSnapshotReadyFailureNotifiesAndTracksMetrics(t *testing.T) {
 		t.Fatalf("expected error detail in notification, got %s", pub.records[0].payload)
 	}
 
-	var buf bytes.Buffer
-	h.WriteMetrics(&buf)
-	out := buf.String()
+	out := scrapeMetrics(h)
 	if !strings.Contains(out, `backup_runs_total{job="tuwunel",status="failure"} 1`) {
 		t.Fatalf("expected failure counter = 1:\n%s", out)
 	}

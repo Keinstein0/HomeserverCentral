@@ -69,10 +69,7 @@ func newMux(isReady func() bool, h *worker.Handler) *http.ServeMux {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
 	})
-	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-		h.WriteMetrics(w)
-	})
+	mux.Handle("GET /metrics", h.MetricsHandler())
 	return mux
 }
 
