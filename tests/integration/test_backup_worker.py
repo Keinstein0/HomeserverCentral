@@ -43,7 +43,7 @@ def test_int_bkp_01_health_metrics_and_schedule(stack):
 
     # Confirm JetStream BACKUPS stream exists with message scheduling enabled
     # and at least one stored schedule message.
-    jsz = requests.get(f"{NATS_MONITOR_URL}/jsz?streams=true", timeout=10)
+    jsz = requests.get(f"{NATS_MONITOR_URL}/jsz?streams=true&config=true", timeout=10)
     assert jsz.status_code == 200
     streams = []
     for acct in jsz.json().get("account_details", []):
