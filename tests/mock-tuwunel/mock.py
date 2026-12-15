@@ -16,6 +16,13 @@ real callers in this project:
         GET  /_matrix/client/v3/rooms/<room_id>/joined_members
         GET  /_matrix/client/v3/rooms/<room_id>/state/m.room.power_levels
         GET  /_matrix/client/versions (for /metrics/tuwunel health probe)
+  - MatrixAdapter
+        GET  /_matrix/client/v3/account/whoami
+        GET  /_matrix/client/v3/user/<user_id>/account_data/m.direct
+        PUT  /_matrix/client/v3/user/<user_id>/account_data/m.direct
+        POST /_matrix/client/v3/createRoom
+        PUT  /_matrix/client/v3/rooms/<room_id>/send/m.room.message/<txn_id>
+        GET  /_matrix/client/v3/sync
 
 No state is persisted; everything is hard-coded so test runs are fully
 reproducible. Listens on 0.0.0.0:8008 (the same port the real tuwunel
@@ -31,12 +38,15 @@ Rooms:
     #status-viewers:keinstein0.ch  ->  !statusroom:keinstein0.ch
     joined members:  @alice:keinstein0.ch (power 50),
                      @admin:keinstein0.ch  (power 100)
+    #admins:keinstein0.ch          ->  !admins:keinstein0.ch
+    joined members:  @adapter-bot:keinstein0.ch, @tuwunel:keinstein0.ch
 
 Scenarios enabled:
     - INT-AUT-02: valid login (alice) -> 302 + signed cookie.
     - INT-AUT-03: invalid credentials -> 403 M_FORBIDDEN -> login error.
     - INT-AUT-04: bob logs in but is NOT in status-viewers -> 403.
-    - INT-STA-03: GET /_matrix/client/versions -> 200 {"versions":[...]}.
+    - INT-PRM-06: GET /_matrix/client/versions -> 200 (or 500 under failure mode).
+    - INT-ADP-01/02 & INT-BKP-02: Matrix DM delivery & admin backup command sync.
 """
 
 import json
@@ -95,16 +105,16 @@ ROOMS = {
 # --------------------------------------------------------------------------
 # Test-only admin controls (not part of the Matrix API)
 # --------------------------------------------------------------------------
-# These let integration tests simulate downstream failure (INT-STA-04) and
-# verify cache burst protection / request counting (INT-STA-05). They are
-# reached via /__admin/* on the mock's published port (8008).
+# These let integration tests simulate downstream failure (INT-PRM-06) and
+# inspect sent Matrix messages (INT-ADP-01/02, INT-BKP-02). They are
+# reached via /__admin/* on port 8008.
 
 import threading
 
 # When True, /_matrix/client/versions returns 500 (simulates a down
-# homeserver) for INT-STA-04.
+# homeserver) and admin backup replies simulate an error.
 FAILURE_MODE = False
-# Counts how many times each endpoint family was hit, for INT-STA-05.
+# Counts how many times each endpoint family was hit (exposed via /__admin/stats).
 REQUEST_COUNTS = {
     "versions": 0,
     "login": 0,
@@ -214,7 +224,7 @@ class MockHandler(BaseHTTPRequestHandler):
                 send_json(self, 200, dict(DIRECT_ACCOUNT_DATA))
             return
 
-        # --- Status API: MatrixHomeserverChecker -----------------------
+        # --- Health probe (AuthService /metrics/tuwunel) ---------------
         if path == "/_matrix/client/versions":
             with _state_lock:
                 REQUEST_COUNTS["versions"] += 1

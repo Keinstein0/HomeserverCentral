@@ -16,17 +16,20 @@ Flow:
                               set a signed cookie, then 302-redirect back
                               to `redirect` (or to /login.html?error=1&...
                               on failure). The actual login FORM is a
-                              static page served by Caddy, not this app -
-                              this endpoint is a pure headless API/redirect
-                              target.
+                              static page served by the homepage container
+                              behind Caddy, not this app - this endpoint
+                              is a pure headless API/redirect target.
   2. GET  /verify?room=X  -> called by Caddy on every request to a
                               protected path. Validates the cookie, then
                               (with short-lived caching) asks the bot
                               account to list room X's joined members and
                               checks whether the session's user is in it.
   3. GET  /logout         -> clear the session, redirect to /login.html
+  4. GET  /metrics        -> Prometheus Flask request/latency metrics
+  5. GET  /metrics/tuwunel -> Probes Tuwunel /_matrix/client/versions and
+                              exports tuwunel_up + latency metrics
 
-Env vars (see docker-compose.snippet.yml):
+Env vars (see .env.example / docker-compose.yml):
   HOMESERVER_URL       e.g. http://tuwunel:8008
   BOT_ACCESS_TOKEN     access token for a plain bot account that has been
                        invited into and joined every gated room

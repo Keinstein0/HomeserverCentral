@@ -32,9 +32,8 @@ services:
   # ============================================================
   # Prometheus - Metrics & Monitoring
   # ============================================================
-  # Replaces the former custom status-api service. Pulls the
-  # official image from Docker Hub; config is mounted from
-  # Prometheus/prometheus.yml (see that file for scrape targets).
+  # Pulls the official image from Docker Hub; config is mounted
+  # from Prometheus/prometheus.yml (see that file for scrape targets).
   prometheus:
     image: prom/prometheus:latest
     container_name: ${COMPOSE_PROJECT_NAME:-homeserver}_prometheus
@@ -238,13 +237,9 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     environment:
-      - CADDY_INGRESS_IP=${CADDY_INGRESS_IP:-}
-
       # Site labels for the Caddyfile (see Caddy/Caddyfile header comment).
       # In this test/dev stack every site serves plain HTTP on :80, matching
       # AUTO_HTTPS=off. Unset in prod, where the Caddyfile defaults apply.
-      - SITE_DOMAIN=http://localhost
-      - PROTOCOL=http
       - AUTO_HTTPS=off
       - MATRIX_SITE=http://matrix.keinstein0.ch
       - STATUS_SITE=http://status.keinstein0.ch
@@ -288,8 +283,8 @@ services:
   # If it were under `test`, `docker compose --profile test up -d` would
   # start it and run the whole suite, racing the `compose run --rm
   # test-runner` step that is supposed to be the only suite execution
-  # (two concurrent suites corrupt the shared Status API cache and the
-  # mock's failure-mode/counter state -> flaky INT-STA-03/04/05).
+  # (two concurrent suites corrupt shared mock failure-mode/event state
+  # and cause flaky tests).
   # Always execute it via:
   #   docker compose --profile test --profile runner run --rm test-runner
   test-runner:
