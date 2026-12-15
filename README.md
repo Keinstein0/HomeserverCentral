@@ -216,7 +216,7 @@ git push main
 | [`CONTINUOUS_DEPLOYMENT.md`](./CONTINUOUS_DEPLOYMENT.md) | CD architecture (micro-frontend hybrid), webhook security model, roadmap |
 | [`AuthService/whatisthis.md`](./AuthService/whatisthis.md) | Auth Gateway deep-dive: routes, flow, metrics probe, key design decisions |
 | [`tests/mock-tuwunel/README.md`](./tests/mock-tuwunel/README.md) | Mock homeserver endpoints, test fixtures, admin controls, and enabled scenarios |
-| [`DokumentationLB.md`](./DokumentationLB.md) | Project documentation (German) |
+| [`LB/`](./LB/) | Module project documentation (`M234`, `M321`) and assets (German) |
 
 ## Roadmap
 
