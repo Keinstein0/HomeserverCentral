@@ -1,8 +1,5 @@
 """INT-PRM-01 through INT-PRM-06: Prometheus health, readiness, query API,
 targets API, protected access through Caddy, and Tuwunel probe metrics.
-
-Replaces the former INT-STA-* tests that targeted the custom status-api
-service (which has been replaced by the official prom/prometheus container).
 """
 
 import time
