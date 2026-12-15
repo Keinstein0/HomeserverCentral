@@ -1,3 +1,4 @@
+#!/bin/bash
 # Post-attach script - runs after VS Code attaches to the container
 set -e
 
@@ -16,26 +17,6 @@ command -v git && echo "✓ Git"
 # Setup project directory
 cd /workspaces/HomeserverCentral
 
-# Install Python dependencies for Auth Service
-if [ -f AuthService/requirements.txt ]; then
-    echo "Installing Python dependencies..."
-    pip install --user -r AuthService/requirements.txt
-fi
-
-# Install Node.js dependencies for Homepage
-if [ -f Homepage/package.json ]; then
-    echo "Installing Node.js dependencies..."
-    cd Homepage
-    npm install
-    cd ..
-fi
-
-# Create .env file from example if it doesn't exist
-if [ ! -f .env ] && [ -f .env.example ]; then
-    cp .env.example .env
-    echo "Created .env from .env.example"
-fi
-
 echo ""
 echo "=== Dev Container Ready ==="
 echo ""
@@ -46,7 +27,8 @@ echo "  docker compose down     # Stop all services"
 echo ""
 echo "Service URLs:"
 echo "  Auth Service: http://localhost:5000/healthz"
-echo "  Status API:   http://localhost:5001/healthz"
+echo "  Prometheus:   http://localhost:9090"
+echo "  NATS Monitor: http://localhost:8222"
 echo "  Homepage:     http://localhost:5173"
 echo "  Caddy:        http://localhost"
 echo ""
