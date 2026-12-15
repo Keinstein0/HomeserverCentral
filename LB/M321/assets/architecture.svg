@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 780" width="1240" height="780" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+    </marker>
+    <marker id="arrow-dashed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+    </marker>
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="1" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+
+  <!-- Canvas background -->
+  <rect width="1240" height="780" fill="#ffffff" rx="8"/>
+
+  <!-- Title -->
+  <text x="620" y="34" text-anchor="middle" font-size="20" font-weight="700" fill="#0f172a">HomeserverCentral – Container- &amp; Netzwerkarchitektur</text>
+  <text x="620" y="54" text-anchor="middle" font-size="12" fill="#64748b">Produktions-Topologie (docker-compose.prod.yml): Nur Caddy (:80/:443) ist extern erreichbar</text>
+
+  <!-- ==================== EXTERNAL ACTORS (Left & Top) ==================== -->
+  <g filter="url(#shadow)">
+    <rect x="24" y="295" width="176" height="72" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="1.6"/>
+    <text x="112" y="324" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Internet / Clients</text>
+    <text x="112" y="343" text-anchor="middle" font-size="11" fill="#475569">Browser, Matrix-Clients,</text>
+    <text x="112" y="357" text-anchor="middle" font-size="11" fill="#475569">GitHub Actions</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="24" y="130" width="176" height="62" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="1.5" stroke-dasharray="5,3"/>
+    <text x="112" y="156" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">Host Webhook Runner</text>
+    <text x="112" y="174" text-anchor="middle" font-size="10.5" fill="#475569">host.docker.internal:9000</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="1032" y="455" width="184" height="68" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="1.5" stroke-dasharray="5,3"/>
+    <text x="1124" y="483" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">Off-Box Restic Repo</text>
+    <text x="1124" y="501" text-anchor="middle" font-size="10.5" fill="#475569">R2 / B2 / SFTP (verschlüsselt)</text>
+  </g>
+
+  <!-- ==================== NETWORK 1: proxy-net ==================== -->
+  <rect x="240" y="76" width="976" height="106" rx="12" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.8" stroke-dasharray="6,4"/>
+  <text x="256" y="98" font-size="12" font-weight="700" fill="#1d4ed8">proxy-net (external bridge – gemeinsam mit externem Tuwunel-Stack)</text>
+
+  <g filter="url(#shadow)">
+    <rect x="650" y="110" width="230" height="58" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.6"/>
+    <text x="765" y="135" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">tuwunel :8008</text>
+    <text x="765" y="153" text-anchor="middle" font-size="11" fill="#475569">Matrix Homeserver (extern, RocksDB)</text>
+  </g>
+
+  <!-- ==================== NETWORK 2: homeserver_internal ==================== -->
+  <rect x="240" y="204" width="760" height="332" rx="12" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.8"/>
+  <text x="256" y="226" font-size="12" font-weight="700" fill="#15803d">homeserver_internal (bridge – App-Tier &amp; Egress für Backups)</text>
+
+  <!-- Caddy -->
+  <g filter="url(#shadow)">
+    <rect x="262" y="286" width="186" height="92" rx="8" fill="#ffffff" stroke="#15803d" stroke-width="2"/>
+    <text x="355" y="311" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">caddy</text>
+    <text x="355" y="330" text-anchor="middle" font-size="11" fill="#334155">Reverse Proxy &amp; TLS 1.3</text>
+    <text x="355" y="346" text-anchor="middle" font-size="10.5" fill="#475569">:80 / :443 (extern)</text>
+    <text x="355" y="362" text-anchor="middle" font-size="10.5" fill="#15803d">:9100 Metrics-Proxy (intern)</text>
+  </g>
+
+  <!-- Matrix Auth Gateway -->
+  <g filter="url(#shadow)">
+    <rect x="526" y="242" width="206" height="62" rx="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.5"/>
+    <text x="629" y="267" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">matrix-auth-gateway :5000</text>
+    <text x="629" y="285" text-anchor="middle" font-size="10.5" fill="#475569">Flask forward_auth &amp; Tuwunel-Probe</text>
+  </g>
+
+  <!-- Homepage -->
+  <g filter="url(#shadow)">
+    <rect x="526" y="324" width="206" height="62" rx="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.5"/>
+    <text x="629" y="349" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">homepage :80 / :8080</text>
+    <text x="629" y="367" text-anchor="middle" font-size="10.5" fill="#475569">SvelteKit Static (Nginx) &amp; Auth-Seiten</text>
+  </g>
+
+  <!-- Homepage Exporter -->
+  <g filter="url(#shadow)">
+    <rect x="782" y="324" width="196" height="62" rx="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.5"/>
+    <text x="880" y="349" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">homepage-exporter :9113</text>
+    <text x="880" y="367" text-anchor="middle" font-size="10.5" fill="#475569">Nginx Prometheus Sidecar</text>
+  </g>
+
+  <!-- NATS Exporter -->
+  <g filter="url(#shadow)">
+    <rect x="526" y="454" width="196" height="62" rx="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.5"/>
+    <text x="624" y="479" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">nats-exporter :7777</text>
+    <text x="624" y="497" text-anchor="middle" font-size="10.5" fill="#475569">NATS Prometheus Sidecar</text>
+  </g>
+
+  <!-- Backup Worker -->
+  <g filter="url(#shadow)">
+    <rect x="782" y="454" width="196" height="62" rx="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.5"/>
+    <text x="880" y="479" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">backup-worker :5003</text>
+    <text x="880" y="497" text-anchor="middle" font-size="10.5" fill="#475569">Go + restic (:ro Mounts)</text>
+  </g>
+
+  <!-- ==================== NETWORK 3: prometheus_metrics ==================== -->
+  <rect x="240" y="564" width="320" height="126" rx="12" fill="#fff7ed" stroke="#ea580c" stroke-width="1.8"/>
+  <text x="256" y="586" font-size="12" font-weight="700" fill="#c2410c">prometheus_metrics (internal: true)</text>
+
+  <g filter="url(#shadow)">
+    <rect x="268" y="604" width="264" height="68" rx="8" fill="#ffffff" stroke="#ea580c" stroke-width="1.6"/>
+    <text x="400" y="631" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">prometheus :9090</text>
+    <text x="400" y="650" text-anchor="middle" font-size="10.5" fill="#475569">TSDB &amp; Web-UI (8 Jobs via Caddy :9100)</text>
+  </g>
+
+  <!-- ==================== NETWORK 4: nats_internal ==================== -->
+  <rect x="596" y="564" width="620" height="126" rx="12" fill="#faf5ff" stroke="#9333ea" stroke-width="1.8"/>
+  <text x="612" y="586" font-size="12" font-weight="700" fill="#7e22ce">nats_internal (internal: true – isolierter Event-Bus)</text>
+
+  <g filter="url(#shadow)">
+    <rect x="620" y="604" width="256" height="68" rx="8" fill="#ffffff" stroke="#9333ea" stroke-width="1.6"/>
+    <text x="748" y="631" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">nats 2.14 (JetStream)</text>
+    <text x="748" y="650" text-anchor="middle" font-size="10.5" fill="#475569">:4222 Client/Schedules · :8222 Monitor</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="932" y="604" width="256" height="68" rx="8" fill="#ffffff" stroke="#9333ea" stroke-width="1.6"/>
+    <text x="1060" y="631" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">matrix-adapter :5002</text>
+    <text x="1060" y="650" text-anchor="middle" font-size="10.5" fill="#475569">Go NATS ↔ Matrix Bridge (DMs &amp; !admin)</text>
+  </g>
+
+  <!-- ==================== ARROWS / CONNECTIONS ==================== -->
+  <!-- Internet -> Caddy -->
+  <line x1="200" y1="331" x2="260" y2="331" stroke="#0f172a" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="228" y="322" text-anchor="middle" font-size="10" font-weight="600" fill="#0f172a">HTTPS</text>
+
+  <!-- Caddy -> Host Webhook -->
+  <path d="M 310 286 L 310 161 L 202 161" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="258" y="154" text-anchor="middle" font-size="10" fill="#334155">POST /webhook/deploy</text>
+
+  <!-- Caddy -> Tuwunel -->
+  <path d="M 355 286 L 355 139 L 648 139" fill="none" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <text x="502" y="132" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1d4ed8">matrix.keinstein0.ch</text>
+
+  <!-- Caddy -> AuthGW -->
+  <path d="M 448 308 L 486 308 L 486 273 L 524 273" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="488" y="264" text-anchor="middle" font-size="10" fill="#334155">forward_auth</text>
+
+  <!-- AuthGW -> Tuwunel -->
+  <path d="M 680 242 L 680 170" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#arrow)"/>
+  <text x="742" y="198" text-anchor="middle" font-size="10" fill="#1d4ed8">Login / Rooms / Probe</text>
+
+  <!-- Caddy -> Homepage -->
+  <path d="M 448 355 L 524 355" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="486" y="347" text-anchor="middle" font-size="10" fill="#334155">www / auth</text>
+
+  <!-- Homepage Exporter -> Homepage -->
+  <line x1="782" y1="355" x2="734" y2="355" stroke="#64748b" stroke-width="1.4" stroke-dasharray="4,3" marker-end="url(#arrow-dashed)"/>
+  <text x="758" y="347" text-anchor="middle" font-size="9.5" fill="#475569">:8080</text>
+
+  <!-- Caddy <-> Prometheus (UI + Metrics Scrape) -->
+  <path d="M 326 378 L 326 602" fill="none" stroke="#ea580c" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <text x="284" y="492" text-anchor="middle" font-size="10" fill="#c2410c">status.* (gated)</text>
+  <path d="M 384 604 L 384 380" fill="none" stroke="#ea580c" stroke-width="1.6" stroke-dasharray="5,3" marker-end="url(#arrow-dashed)"/>
+  <text x="444" y="492" text-anchor="middle" font-size="10" fill="#c2410c">Scrape :9100/metrics/*</text>
+
+  <!-- NATS Exporter -> NATS -->
+  <path d="M 656 516 L 656 602" fill="none" stroke="#64748b" stroke-width="1.4" stroke-dasharray="4,3" marker-end="url(#arrow-dashed)"/>
+  <text x="688" y="553" text-anchor="middle" font-size="10" fill="#475569">:8222</text>
+
+  <!-- Backup Worker <-> NATS -->
+  <path d="M 836 516 L 836 602" fill="none" stroke="#9333ea" stroke-width="1.6" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="900" y="553" text-anchor="middle" font-size="10" fill="#7e22ce">JetStream :4222</text>
+
+  <!-- NATS <-> Matrix Adapter -->
+  <line x1="878" y1="638" x2="930" y2="638" stroke="#9333ea" stroke-width="1.6" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="904" y="629" text-anchor="middle" font-size="9.5" fill="#7e22ce">Pub/Sub</text>
+
+  <!-- Backup Worker -> Off-Box Restic -->
+  <line x1="978" y1="485" x2="1030" y2="485" stroke="#0f172a" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <text x="1004" y="476" text-anchor="middle" font-size="9.5" fill="#334155">HTTPS</text>
+
+  <!-- Matrix Adapter -> Tuwunel (via proxy-net) -->
+  <path d="M 1188 638 L 1222 638 L 1222 139 L 882 139" fill="none" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <text x="1055" y="131" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1d4ed8">Matrix CS API (DMs, !admin, /sync)</text>
+
+  <!-- Legend / Footer Note -->
+  <rect x="24" y="712" width="1192" height="50" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="42" y="733" font-size="11" font-weight="700" fill="#334155">Multi-Homed Container &amp; Isolation:</text>
+  <text x="242" y="733" font-size="11" fill="#475569">caddy verbindet proxy-net, homeserver_internal &amp; prometheus_metrics · matrix-auth-gateway &amp; matrix-adapter verbinden ihre Netze mit proxy-net</text>
+  <text x="42" y="751" font-size="11" fill="#475569">backup-worker &amp; nats-exporter verbinden nats_internal &amp; homeserver_internal · prometheus_metrics &amp; nats_internal haben internal: true (kein Internet-Egress).</text>
+</svg>
