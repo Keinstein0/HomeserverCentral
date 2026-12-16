@@ -85,18 +85,18 @@ Service Discovery | Identifizierung der Services inklusive mit skalierung | Dock
 
 ### Message Queues
 
-Wenn eine Request etwas zu machen nicht so hoch prioritisiert ist wie HTTP, welches eine sofortige antwort erwartet. Kann man eine Message Queue verwenden. Im gegensatz zu HTTP, welches synchron sofort eine antwort will, agiert eine message queue als eine langsame schlange von events die services einen nach dem anderen nach dem Prinzip der Enventual Consistency abarbeiten können. Man kann sich dies wie eine art Trello Board vorstellen auf dem es sogenante "Pub(licator)s" gibt, welche events Publizieren und "Sub(scribers)" die diese events entgegennehmen und abarbeiten. Das Publizieren eines Events passiert praktisch nach fire and forget, also auch wenn der Zielservice gerade down ist kann dieser das Event bearbeiten sobald er wieder online kommt. 
+Wenn eine Request etwas zu machen nicht so hoch prioritisiert ist wie HTTP, welches eine sofortige antwort erwartet. Kann man eine Message Queue verwenden. Im gegensatz zu HTTP, welches synchron sofort eine antwort will, agiert eine message queue als eine langsame schlange von events die services einen nach dem anderen nach dem Prinzip der Enventual Consistency abarbeiten können. Man kann sich dies wie eine art Trello Board vorstellen auf dem es sogenante "Pub(lisher)s" gibt, welche events Publizieren und "Sub(scriber)s" die diese events entgegennehmen und abarbeiten. Das Publizieren eines Events passiert praktisch nach fire and forget, also auch wenn der Zielservice gerade down ist kann dieser das Event bearbeiten sobald er wieder online kommt. 
 
 Dies macht es besonders nützlich für hintergrundevents wie beispielsweise das Durchführen einer Zahlung. Das schnelle synchone frontend kann hier eine nachricht publizieren "Hey alle abbonenten von payment.purchase, kunde X muss 15CHF zahlen" und ein abbonent dieses events lädt es herunter um es zu bearbeiten. Hierbei ist der publikator vom subscriber komplett getrennt, was komponenten modularer und austauschbarer macht.
 
 ## Umsetzung in meinem Projekt
 
 Wie bereits erklärt kommen die meisten Komponenten in meinem Projekt zum einsatz. Prometheus ist bei der Maintenance des servers besonders nützlich, denn damit erhalte ich eine übersicht über den status meiner services.
-![alt text](image.png)
+![Prometheus Target Health Übersicht mit allen 8 aktiven Services](assets/prometheus-targets.png)
 Nicht nur kann ich wie in diesem Bild sehen ob die services aktuell laufen, sondern es erstellt auch eine historie über zeit. Prometheus fragt die /metrics endpunkte der jeweiligen services periodisch ab und erkennt so latenzen, uptime sowie viele weitere interessante metriken wie z.b CPU/RAM usage. Alle diese informationen kann ich zentralisiert von diesem server anzeigen. Des weiteren kann ich prometheus auch direkt über die API anfragen und mir so in meinem eigenen frontend ein dashboard zu meinem server status bauen.
 
 
-Für meine message Queue verwende ich NATS denn NATS verwendet passiv weniger ressourcen als grössere MQs wie RabbitMQ. Bei mir wird es verwended um im hintergrund backups durchzuführen. Hier die Konfiguration meiner message Queue. Jetstream ist hier das tool welches diese events auf meiner SSD sicher speichert:
+Für meine message Queue verwende ich NATS denn NATS verwendet passiv weniger ressourcen als grössere MQs wie RabbitMQ. Bei mir wird es verwended um im hintergrund backups durchzuführen. Hierbei publiziert NATS automatisch alle 24h ein event welches den gesamten backup prozess triggert. Hier die Konfiguration meiner message Queue. Jetstream ist hier das tool welches diese events auf meiner SSD sicher speichert:
 ```conf
 server_name: "homeserver-nats"
 port: 4222
@@ -113,12 +113,17 @@ jetstream {
 ```
 
 ## Reflexion
-Die entwicklung an diesem Projekt war schon immer ein wenig ärgerlich. Glücklicherweise konnte ich das DevOps modul dazu verwenden dieses Projekt vernünftig aufzusetzen aber es brauchte dennoch sehr viel zeit und aufwand. So musste ich für die entwicklung dieses tools in meinem devcontainer wiederrum docker installieren um die container testen zu können. Ausserdem musste ich externe services wie tuwunel mit einem mock im dev und testsetup wiederspiegeln. Hier half mir insbesondere das automatisierte testsetup, denn so konnte ich in einem kontrollierten, immergleichen, environment testen ob noch alles sauber miteinander interagiert. 
+Die entwicklung an diesem Projekt war schon immer ein wenig ärgerlich. Glücklicherweise konnte ich das DevOps modul dazu verwenden dieses Projekt vernünftig aufzusetzen aber es brauchte dennoch sehr viel zeit und aufwand. So musste ich für die entwicklung dieses tools in meinem devcontainer wiederrum docker installieren um die container testen zu können. Ausserdem musste ich externe services wie tuwunel mit einem mock im dev und testsetup wiederspiegeln. Hier half mir insbesondere das automatisierte testsetup, denn so konnte ich in einem kontrollierten, immergleichen, environment testen ob noch alles sauber miteinander interagiert. Ich musste auch das Caddyfile so konfigurieren dass es für beides: mein Prod und Dev environment funktionierte. So musste ich beispielsweise `AUTO_HTTPS=off` definieren so dass es nicht versuchte für meinen localhost ein zertifikat zu bestellen.
 
 Ich musste auch 2 komplett separate docker-composes erstellen, den das test-compose involvierte noch weitaus mehr komponenten welche ich brauchte für den austausch zwischen irgendwelchen komponenten. 
 
 Trotzdem bin ich recht froh dass ich keinen Monolithen gebaut habe, denn so kann ich fertige komponenten direkt vom internet holen und sie sauber mit meinem setup interagieren lassen. Für ein eventuelles kleineres projekt jedoch würde sich so ein entwicklungschaos aber nicht lohnen. Für die zukunft weis ich jetzt aber dass ich mein Testsetup von anfang an von meinem Prodsetup trennen muss, eventuell sogar jede komponente alleine entwickeln und anhand mocks testen und erst im absolut finalen schritt diese erst zusammenbringen.
 
+# Handlungsziel 3:
+## Theorie
 
+## Umsetzung in meinem Projekt
+
+## Reflexion
 
 
