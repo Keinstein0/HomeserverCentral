@@ -122,6 +122,20 @@ Trotzdem bin ich recht froh dass ich keinen Monolithen gebaut habe, denn so kann
 # Handlungsziel 3:
 ## Theorie
 
+### Schnittstellen
+Generell gibt es 2 arten von möglichen Schnittstellen: Synchrone und Asynchrone:
+
+#### Synchrone Schnittstellen
+Synchrone Schnittstellen wie http verhalten sich funktional wie ein Anruf: Person A ruft Person B an und beide sind wärend dem informationsaustausch komplett beschäftigt. Es wird entweder mit einer sofortigen antwort oder einer sofortigen fehlermeldung gerechnet. Dies ist nützlich bei vordergründigen aufgaben wie das serven eines Frontends, wobei der nutzer entweder sofort die seite oder sofort einen error sehen will.
+
+#### Asynchrone Schnittstellen
+Asynchrone Schnittstellen wie Message Queues verhalten sich eher wie ein E-Mail: Person A sended ein E-Mail an Person B. Hierbei erwartet person A nicht eine sofortige Antwort und kann weiterarbeiten. Person B kann die nachricht bearbeiten sobald sie jeweils zeit hat. Dies ist besonders nützlich für hintergrundaufgaben wie das durchführen von backups oder die Synchronisation zwischen Datenbanken
+
+### Schwierigkeiten
+Bei dem Austausch zwischen services können einige Probleme vorkommen. 
+
+
+
 ## Umsetzung in meinem Projekt
 
 ## Reflexion
