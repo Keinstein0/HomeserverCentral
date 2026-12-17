@@ -2,10 +2,11 @@
     import PaperNote from "../components/PaperNote.svelte";
     import PhotoNote from "../components/PhotoNote.svelte";
     import StoryTimeline from "../components/StoryTimeline.svelte";
+    import ContactNote from "../components/ContactNote.svelte";
     import NixieAgeCounter from "../components/nixie/NixieAgeCounter.svelte";
     import GitActivityCounter from "../components/git/GitActivityCounter.svelte";
     import { Pin } from "../components/pin/pin";
-    import { techCategories, storyEvents } from "../lib/content";
+    import { techCategories, storyEvents, contactItems } from "../lib/content";
 
     import me from "../assets/images/me.jpg";
     import github from "../assets/images/github.png";
@@ -165,20 +166,7 @@
         </aside>
     </section>
 
-    <div class="contact-section">
-        <PaperNote color="#e8da89" pin={MainPin} variant="lined">
-            <h2>Contact me:</h2>
-            <p class="lead-text">
-                Hi, I'm Alexander Straub, and I'm currently enrolled in the IMS
-                program at the Alte Kanti and the Berufsbildung Baden. <br />
-                For me, the most exciting thing about computer science is
-                <b>turning ideas into finished products</b>. Does that sound
-                generic? Yes it does. But I still love seeing an idea or
-                architecture go from a piece of paper to something that actually
-                runs.
-            </p>
-        </PaperNote>
-    </div>
+    <ContactNote items={contactItems} pin={MainPin} />
 </main>
 
 <style>
@@ -325,10 +313,6 @@
         justify-self: center;
         width: 100%;
         max-width: 720px;
-    }
-
-    .contact-section {
-        margin-top: 2.5rem;
     }
 
     .tech-note h3 {

@@ -16,8 +16,51 @@ export interface StoryEvent {
     link?: string;
 }
 
+export type ContactIcon = "email" | "matrix" | "github" | "linkedin";
+
+export interface ContactItem {
+    id: ContactIcon;
+    label: string;
+    value: string;
+    href: string;
+    external?: boolean;
+}
+
 // Dedicated robotics page — placeholder until defined.
 export const roboticsUrl = "https://example.com";
+
+// LinkedIn profile — placeholder until exact profile URL is filled in.
+export const linkedinUrl = "https://www.linkedin.com/";
+
+export const contactItems: ContactItem[] = [
+    {
+        id: "email",
+        label: "Email",
+        value: "alex@see5.ch",
+        href: "mailto:alex@see5.ch",
+    },
+    {
+        id: "matrix",
+        label: "Matrix",
+        value: "@keinstein:matrix.keinstein0.ch",
+        href: "https://matrix.to/#/@keinstein:matrix.keinstein0.ch",
+        external: true,
+    },
+    {
+        id: "github",
+        label: "GitHub",
+        value: "github.com/keinstein0",
+        href: "https://github.com/keinstein0",
+        external: true,
+    },
+    {
+        id: "linkedin",
+        label: "LinkedIn",
+        value: "Alexander Straub",
+        href: linkedinUrl,
+        external: true,
+    },
+];
 
 export const techCategories: TechCategory[] = [
     {
