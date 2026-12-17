@@ -26,7 +26,7 @@
             maxRotation={2}
         >
             <h1 class="main-title">Welcome to my website</h1>
-            <p class="subtitle">I hope you enjoy it</p>
+            <p class="subtitle">FYI it's still under construction</p>
         </PaperNote>
     </header>
 
@@ -44,13 +44,14 @@
             <PaperNote color="#e8da89" pin={MainPin} width="min(390px, 100%)">
                 <h2>About me:</h2>
                 <p class="lead-text">
-                    Hi, I'm Alexander Straub, and I'm currently enrolled in the IMS
-                    program at the Alte Kanti and the Berufsbildung Baden. <br />
+                    Hi, I'm Alexander Straub, and I'm currently enrolled in the
+                    IMS program at the Alte Kanti and the Berufsbildung Baden. <br
+                    />
                     For me, the most exciting thing about computer science is
                     <b>turning ideas into finished products</b>. Does that sound
                     generic? Yes it does. But I still love seeing an idea or
-                    architecture go from a piece of paper to something that actually
-                    runs.
+                    architecture go from a piece of paper to something that
+                    actually runs.
                 </p>
             </PaperNote>
         </div>
@@ -67,8 +68,8 @@
             <PaperNote color="#e8da89" pin={MainPin}>
                 <h2>My projects:</h2>
                 <p class="lead-text">
-                    Take a look at my projects on my GitHub account or the dedicated
-                    page here:
+                    Take a look at my projects on my GitHub account or the
+                    dedicated page here:
                     <br />
                 </p>
 
@@ -113,14 +114,18 @@
                 >
                     <h2>That's SmartPainter</h2>
                     <p class="small-caption">
-                        in fact I was lying: its modern painter, the evolution of
-                        SPainter
+                        in fact I was lying: its modern painter, the evolution
+                        of SPainter
                     </p>
                 </PhotoNote>
             </div>
 
             <div class="full-span my-technologies-note">
-                <PaperNote color="#e8da89" pin={MainPin} width="min(460px, 100%)">
+                <PaperNote
+                    color="#e8da89"
+                    pin={MainPin}
+                    width="min(460px, 100%)"
+                >
                     <h2>My technologies:</h2>
                 </PaperNote>
             </div>
@@ -135,7 +140,8 @@
                                     {#each line as link, i}
                                         {#if i > 0}
                                             <span class="tech-sep"
-                                                >&nbsp;{link.sep ?? "·"}&nbsp;</span
+                                                >&nbsp;{link.sep ??
+                                                    "·"}&nbsp;</span
                                             >
                                         {/if}
                                         <a
