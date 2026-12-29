@@ -129,18 +129,24 @@ Generell gibt es 2 arten von möglichen Schnittstellen: Synchrone und Asynchrone
 Synchrone Schnittstellen wie http verhalten sich funktional wie ein Anruf: Person A ruft Person B an und beide sind wärend dem informationsaustausch komplett beschäftigt. Es wird entweder mit einer sofortigen antwort oder einer sofortigen fehlermeldung gerechnet. Dies ist nützlich bei vordergründigen aufgaben wie das serven eines Frontends, wobei der nutzer entweder sofort die seite oder sofort einen error sehen will.
 
 #### Asynchrone Schnittstellen
-Asynchrone Schnittstellen wie Message Queues verhalten sich eher wie ein E-Mail: Person A sended ein E-Mail an Person B. Hierbei erwartet person A nicht eine sofortige Antwort und kann weiterarbeiten. Person B kann die nachricht bearbeiten sobald sie jeweils zeit hat. Dies ist besonders nützlich für hintergrundaufgaben wie das durchführen von backups oder die Synchronisation zwischen Datenbanken
+Asynchrone Schnittstellen wie Message Queues verhalten sich eher wie ein E-Mail: Person A sended (Publiziert) ein E-Mail an Person B. Hierbei erwartet person A nicht eine sofortige Antwort und kann weiterarbeiten. Person B abboniert (Subscribed) hierbei zu diesem "Nachrichtenfeed" und kann die nachricht bearbeiten sobald sie jeweils zeit hat. Dies ist besonders nützlich für hintergrundaufgaben wie das durchführen von backups oder die Synchronisation zwischen Datenbanken
+
+Eine solche trennung wird generell als das "sub/pub" pattern bezeichnet. Dieses pattern hat den vorteil dass so sender und empfänger nicht gekoppelt sind was erlaubt services nicht nur auszutauschen sondern auch auf mehrere "workers" aufzuteilen (fan-out)
+
 
 ### Schwierigkeiten
-Bei dem Austausch zwischen services können einige Probleme vorkommen. Insbesondere da so viele unterschiedliche individuelle komponenten vorhanden sind. Ein beispielproblemfall wäre beispielsweise im fall dass ein Service down wäre. Auf dies müssten alle anderen container, die mit diesem interagieren, reagieren. Hier kann man mit retries und timeouts arbeiten um zu verhindern, dass andere container auch kaputt gehen. Weitere probleme können pfadkollisionen sein, denn jeder service muss einen einzigartigen pfad vom reverse proxy erhalten. Ist dies nicht der fall kann es zu konflikten zwischen resourcen führen. 
+Bei dem Austausch zwischen services können einige Probleme vorkommen. Insbesondere da so viele unterschiedliche individuelle komponenten vorhanden sind. Ein beispielproblemfall wäre beispielsweise im fall dass ein Service down wäre. Auf dies müssten alle anderen container, die mit diesem interagieren, reagieren. Hier kann man mit retries und timeouts arbeiten um zu verhindern, dass andere container auch kaputt gehen. Weitere probleme können pfadkollisionen sein, denn jeder service muss einen einzigartigen pfad vom reverse proxy erhalten. Ist dies nicht der fall kann es zu konflikten zwischen resourcen führen. Auch können schemas über die zeit migriren z.b wenn ein neuer Parameter zu einem MQ event hinzugefügt wird was die kompatibilität zwischen komponenten entfernen kann. Ein weiteres mögliches problem ist auch die indempondenz bei anfragen, also dass eine doppelte anfrage (z.b aufgrund eines der obigen fehlern) nicht doppelt ungewollte effekte haben könnte. Beispielsweise dass eine zahlung mehrfach bearbeitet würde.
 
 ### Authentication und Authorization
-In einem verteilten system muss man Authentifikation (Wer greifft zu?) und Authorisation (Was darf dieser machen) sicher implementieren. Insbesondere da das system verteilt ist macht es nur wenig sinn jeden service individuell sein Auth handeln zu lassen und führt zu viel unnötigen programmieraufwand. Daher macht es sinn diese aufgaben einem Zentralisierten Service zu übergeben und diesen direkt in den Reverse Proxy zu integrieren. Hierbei übernimmt der Service die Rolle der Authentication indem es anhand einer logik (bsp. Benutzername + Passwort) die identität des Nutzers Erkennt und Validiert. Anhand dieser bestätigten identität kann der Reverse Proxy die Authorization übernehmen. Viele Reverse Proxies (so auch Caddy) bieten dieses Feature native an.
+In einem verteilten system muss man Authentifikation (Wer greifft zu?) und Authorisation (Was darf dieser machen) sicher implementieren. Ohne diese mechanismen könnte jeder internetclient auf alle services zugreiffen und diese zu schadhaften zwecken verwenden. Insbesondere da das system verteilt ist macht es nur wenig sinn jeden service individuell sein Auth handeln zu lassen und führt zu viel unnötigen programmieraufwand. Daher macht es sinn diese aufgaben einem Zentralisierten Service zu übergeben und diesen direkt in den Reverse Proxy zu integrieren. Hierbei übernimmt der Service die Rolle der Authentication indem es anhand einer logik (bsp. Benutzername + Passwort) die identität des Nutzers Erkennt und Validiert. Dieser Service übernimmt des weiteren auch die Autorisierung indem er validiert ob ein nutzer einen service verwenden darf. Dieser service wird dann vom reverse proxy verwendet um diese Zugriffsregeln zu durchzusetzen
+
 
 
 ## Umsetzung in meinem Projekt
 ### Backup Workflow mit NATS
 In projekt verwende ich hauptsächlich Synchrone Schnittstellen wie HTTP für sofortige, synchrone antworten auf anfragen. Einige Prozesse, die jedoch nicht mit priorität "Sofort" laufen müssen (wie beispielsweise der Backupzyklus meiner Services) laufen über nats. Hierbei läuft der Backupprozess wie folgt ab:
+
+*todo for agent: remove this message and update the graph to the newest one from architecture.md*
 
 ```mermaid
 sequenceDiagram
@@ -170,8 +176,59 @@ sequenceDiagram
 Da das senden einer bestätigungsnachricht sowie das Durchführen eines backups hintergrundaufgaben sind, laufen diese über Nats. Dass dies Funktioniert sieht man in meinem Persöhnlichen chat mit dem Bot:
 ![alt text](image.png)
 
+### AuthN + AuthZ mit Caddy
+In meiner Architektur validiert ein dedizierter service nutzer mit der nutzerdatenbank der Matrix Chatapp. Für AuthN wird des nutzers identität gegenüber matrix authentifiziert und anhand eines gruppenchats, welcher einen service representiert, wird dann AuthZ für einen service geregelt. In caddy sieht so also ein gesicherter block aus.
 
+```caddy
+# -------------------------------------------------------------
+# Status Subdomain (Prometheus)
+# -------------------------------------------------------------
+# Prometheus is gated behind room membership so unauthorized visitors
+# cannot inspect infrastructure metrics. The relative matrix_gate redirect
+# (see the snippet above) requires /login.html and /auth-assets/* to be
+# served on this host too (under /auth-assets/* so they never collide with
+# Prometheus's own /assets/* UI bundle).
+{$STATUS_SITE:status.keinstein0.ch} {
+	# Static auth pages + shared auth assets are served by the homepage
+	# container (micro-frontend architecture, CONTINUOUS_DEPLOYMENT.md §2).
+	# The nginx inside preserves error statuses (e.g. /403.html -> 403), so
+	# the handle_errors block below keeps returning true 403s through the
+	# proxy hop.
+	import auth_routes
+
+	# Protected Prometheus UI/API - only members of the "status-viewers" room.
+	# On 401 the snippet redirects to /login.html?redirect=...&room=status-viewers;
+	# on 403 it serves /403.html; on 200 the request falls through to the proxy.
+	handle {
+		import matrix_gate "status-viewers"
+		reverse_proxy prometheus:9090
+	}
+
+	# Error pages: only 401/403/404 have static pages in the Homepage bundle.
+	# Other codes (405, 502, ...) must NOT be rewritten to /{code}.html — the
+	# proxy hop would hit the SPA-less file_server and return 200 with
+	# index.html, masking the real error. `respond` preserves the true status.
+	handle_errors {
+		@known_error `{err.status_code} == 401 || {err.status_code} == 403 || {err.status_code} == 404`
+		handle @known_error {
+			rewrite * /{err.status_code}.html
+			reverse_proxy homepage:80
+		}
+		respond "Error {err.status_code}" {err.status_code}
+	}
+}
+```
 
 ## Reflexion
+Bei den schnittstellen hatte ich alles in allem nur wenige *technische* probleme. Einzig hatte ich einen ärgerlichen bug mit einem Pfadkonflikt der zwischen Prometheus `/assets` und meinem auth service `/assets` auftauchte. Da das frontend des auth service bei jedem anderen service mitgesendet wird, führt dies zu einem konflikt. Lösen konnte ich es aber recht einfach indem ich den assets ordner vom auth gateway in `/auth-assets` umbenannte.
+
+Das Hauptproblem hier lag dabei als ich mir überlegen musste wo ich die asynchronen schnittstellen einbringen wollte. Die restlichen teile der LB waren bereits schnell geplant, einzig zur idee mit dem backup prozess brauchte es eine weile. Hier versuchte ich zusammen mit KI einen guten anwendungsbereich zu etablieren, welcher mir auch praktischen nutzen bringen würde. Andere ideen (wie ein game nur für diese LB oder **nur** der Notification Service) empfand ich als nicht besonders nützlich für meine zwecke. Aufgrund dieser ideenlosigkeit verzögerte ich mein projekt auch recht viel bis ich schliesslich bei einem Bekannten dessen backup kette sah und mir auffiel dass ich überhaupt gar keine backups hatte und dass dies vielleicht eine mögliche integration wäre. Von diesem punkt an konnte ich zusammen mit meinem neuen LLM Harness (google antigravity in vsc statt vorher cherry studio) schnell eine Spezifikation aufbringen und umsetzen.
 
 
+
+# Handlungsziel 4:
+## Theorie
+
+## Umsetzung in meinem Projekt
+
+## Reflexion
