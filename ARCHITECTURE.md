@@ -305,7 +305,7 @@ sequenceDiagram
 | Stream | Subjects | Config | Durable Consumers |
 |---|---|---|---|
 | `NOTIFICATIONS` | `notify`, `notify.>` | FileStorage, `MaxAge: 7d` | `matrix-adapter-notify` (`>`, `AckExplicit`, `MaxDeliver: 10`, backoff `5s/15s/60s`) |
-| `BACKUPS` | `backup.>`, `schedules.backup.>` | FileStorage, `MaxAge: 7d`, **`AllowMsgSchedules: true`**, `AllowRollup: true` | `matrix-adapter-backup-tuwunel` (`backup.tuwunel.requested`, `AckWait: 5m`, `MaxDeliver: 3`)<br/>`backup-worker-tuwunel` (`backup.tuwunel.snapshot_ready`, `AckWait: 10m`, `MaxDeliver: 3`) |
+| `BACKUPS` | `backup.>`, `schedules.backup.>` | FileStorage, `MaxMsgsPerSubject: 50` *(no `MaxAge` so schedules never expire)*, **`AllowMsgSchedules: true`**, `AllowRollup: true` | `matrix-adapter-backup-tuwunel` (`backup.tuwunel.requested`, `AckWait: 5m`, `MaxDeliver: 3`)<br/>`backup-worker-tuwunel` (`backup.tuwunel.snapshot_ready`, `AckWait: 10m`, `MaxDeliver: 3`) |
 
 ### Message Payload Contracts
 * **`notify` / `notify.>`:** `{"target": "vincent", "message": "Text here"}` (`target` optional when `DEFAULT_NOTIFY_TARGET` is set; plain-text payloads also accepted).

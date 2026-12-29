@@ -54,7 +54,12 @@ def test_int_bkp_01_health_metrics_and_schedule(stack):
         streams.extend(acct.get("stream_detail", []))
     backups_stream = next((s for s in streams if s.get("name") == "BACKUPS"), None)
     assert backups_stream is not None, f"BACKUPS stream not found in /jsz: {streams}"
-    assert backups_stream.get("config", {}).get("allow_msg_schedules") is True
+    cfg = backups_stream.get("config", {})
+    assert cfg.get("allow_msg_schedules") is True
+    assert cfg.get("allow_rollup_hdrs") is True
+    assert cfg.get("max_age", 0) == 0, (
+        f"BACKUPS stream must not set max_age (would evict schedules): {cfg}"
+    )
     assert backups_stream.get("state", {}).get("messages", 0) >= 1
 
 
