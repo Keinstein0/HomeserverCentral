@@ -132,11 +132,45 @@ Synchrone Schnittstellen wie http verhalten sich funktional wie ein Anruf: Perso
 Asynchrone Schnittstellen wie Message Queues verhalten sich eher wie ein E-Mail: Person A sended ein E-Mail an Person B. Hierbei erwartet person A nicht eine sofortige Antwort und kann weiterarbeiten. Person B kann die nachricht bearbeiten sobald sie jeweils zeit hat. Dies ist besonders nützlich für hintergrundaufgaben wie das durchführen von backups oder die Synchronisation zwischen Datenbanken
 
 ### Schwierigkeiten
-Bei dem Austausch zwischen services können einige Probleme vorkommen. 
+Bei dem Austausch zwischen services können einige Probleme vorkommen. Insbesondere da so viele unterschiedliche individuelle komponenten vorhanden sind. Ein beispielproblemfall wäre beispielsweise im fall dass ein Service down wäre. Auf dies müssten alle anderen container, die mit diesem interagieren, reagieren. Hier kann man mit retries und timeouts arbeiten um zu verhindern, dass andere container auch kaputt gehen. Weitere probleme können pfadkollisionen sein, denn jeder service muss einen einzigartigen pfad vom reverse proxy erhalten. Ist dies nicht der fall kann es zu konflikten zwischen resourcen führen. 
 
+### Authentication und Authorization
+In einem verteilten system muss man Authentifikation (Wer greifft zu?) und Authorisation (Was darf dieser machen) sicher implementieren. Insbesondere da das system verteilt ist macht es nur wenig sinn jeden service individuell sein Auth handeln zu lassen und führt zu viel unnötigen programmieraufwand. Daher macht es sinn diese aufgaben einem Zentralisierten Service zu übergeben und diesen direkt in den Reverse Proxy zu integrieren. Hierbei übernimmt der Service die Rolle der Authentication indem es anhand einer logik (bsp. Benutzername + Passwort) die identität des Nutzers Erkennt und Validiert. Anhand dieser bestätigten identität kann der Reverse Proxy die Authorization übernehmen. Viele Reverse Proxies (so auch Caddy) bieten dieses Feature native an.
 
 
 ## Umsetzung in meinem Projekt
+### Backup Workflow mit NATS
+In projekt verwende ich hauptsächlich Synchrone Schnittstellen wie HTTP für sofortige, synchrone antworten auf anfragen. Einige Prozesse, die jedoch nicht mit priorität "Sofort" laufen müssen (wie beispielsweise der Backupzyklus meiner Services) laufen über nats. Hierbei läuft der Backupprozess wie folgt ab:
+
+```mermaid
+sequenceDiagram
+    participant NATS as NATS 2.14 (JetStream)
+    participant Adapter as matrix-adapter
+    participant Tuwunel as tuwunel
+    participant Worker as backup-worker (restic)
+    participant Remote as Off-Box Repo (R2 / B2 / SFTP)
+
+    Note over Worker,NATS: On startup, backup-worker registers schedules.backup.tuwunel (0 3 * * * Europe/Zurich)
+    NATS->>Adapter: Fires backup.tuwunel.requested
+    Adapter->>Tuwunel: GET /_matrix/client/v3/sync?timeout=0 (capture next_batch)
+    Adapter->>Tuwunel: PUT /send/m.room.message ("!admin server backup-database")
+    Adapter->>Tuwunel: Long-poll /_matrix/client/v3/sync?since=...
+    Tuwunel-->>Adapter: Reply: "Database backup created successfully"
+    Adapter->>NATS: Publish backup.tuwunel.snapshot_ready
+    NATS->>Worker: Deliver backup.tuwunel.snapshot_ready
+    Worker->>Remote: restic backup (:ro db backup + media) & forget --keep-daily 7 --prune
+    Remote-->>Worker: Snapshot saved & pruned
+    Worker->>NATS: Publish notify.backup ("Tuwunel backup succeeded in X.Xs")
+    NATS->>Adapter: Deliver notify.backup
+    Adapter->>Tuwunel: Send Matrix DM to DEFAULT_NOTIFY_TARGET
+```
+
+*(If any step fails, `matrix-adapter` or `backup-worker` publishes a failure message to `notify.backup`, and JetStream retries delivery according to consumer backoff.)*
+
+Da das senden einer bestätigungsnachricht sowie das Durchführen eines backups hintergrundaufgaben sind, laufen diese über Nats. Dass dies Funktioniert sieht man in meinem Persöhnlichen chat mit dem Bot:
+![alt text](image.png)
+
+
 
 ## Reflexion
 
