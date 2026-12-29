@@ -3,7 +3,7 @@ name: Build & Publish Images
 # Phase 1 of CONTINUOUS_DEPLOYMENT.md: GHCR publishing pipeline.
 #
 # Runs ONLY after the full CI workflow (lint + unit + integration tests)
-# succeeds on a push to main. Builds the three deployable images and pushes
+# succeeds on a push to main. Builds the four deployable images and pushes
 # them to GitHub Container Registry:
 #   - ghcr.io/keinstein0/homepage             (Homepage/Dockerfile.prod)
 #   - ghcr.io/keinstein0/matrix-auth-gateway  (AuthService/Dockerfile)

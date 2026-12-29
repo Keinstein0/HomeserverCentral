@@ -123,11 +123,13 @@ func setupBackupConsumer(
 	m *adapterMetrics,
 	logger *log.Logger,
 ) (jetstream.ConsumeContext, error) {
+	// Must match BackupWorker's BackupsStreamConfig: no stream-level MaxAge
+	// so NATS 2.14 schedule messages on schedules.backup.> never expire.
 	stream, err := js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
 		Name:              backupStreamName,
 		Subjects:          []string{"backup.>", "schedules.backup.>"},
 		Storage:           jetstream.FileStorage,
-		MaxAge:            7 * 24 * time.Hour,
+		MaxMsgsPerSubject: 50,
 		AllowMsgSchedules: true,
 		AllowRollup:       true,
 	})

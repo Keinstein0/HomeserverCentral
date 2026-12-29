@@ -6,17 +6,23 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 )
 
 // BackupsStreamConfig returns the shared JetStream configuration for the
 // BACKUPS stream (must match MatrixAdapter's stream configuration).
+//
+// MaxAge is intentionally 0 (unlimited): NATS 2.14 stores recurring schedules
+// (schedules.backup.tuwunel) as regular messages inside this stream, so a
+// stream-wide MaxAge would silently evict the schedule itself and stop backups.
+// History is bounded via MaxMsgsPerSubject instead.
 func BackupsStreamConfig() jetstream.StreamConfig {
 	return jetstream.StreamConfig{
 		Name:              StreamBackups,
 		Subjects:          []string{"backup.>", "schedules.backup.>"},
 		Storage:           jetstream.FileStorage,
-		MaxAge:            7 * 24 * time.Hour,
+		MaxMsgsPerSubject: 50,
 		AllowMsgSchedules: true,
 		AllowRollup:       true,
 	}
@@ -95,7 +101,16 @@ func RegisterTuwunelSchedule(ctx context.Context, js jetstream.JetStream, expr, 
 		}
 	}
 
-	if _, err := js.Publish(ctx, SubjectScheduleTuwunel, []byte("{}"), opts...); err != nil {
+	// Roll up the schedule subject so restarts/redeploys atomically replace
+	// any prior schedule instead of stacking duplicate cron triggers.
+	msg := &nats.Msg{
+		Subject: SubjectScheduleTuwunel,
+		Header: nats.Header{
+			jetstream.MsgRollup: {jetstream.MsgRollupSubject},
+		},
+		Data: []byte("{}"),
+	}
+	if _, err := js.PublishMsg(ctx, msg, opts...); err != nil {
 		return fmt.Errorf("publish schedule %s: %w", SubjectScheduleTuwunel, err)
 	}
 	return nil

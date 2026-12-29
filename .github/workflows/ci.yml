@@ -10,10 +10,10 @@ jobs:
   # ===========================================================================
   # Step 1: Lint & Static Analysis
   # ===========================================================================
-  # Runs linters for all components in parallel within a single job.
-  # flake8 + black (Auth Service), svelte-check (Homepage).
-  # eslint is deferred until an eslint config
-  # exists in the project.
+  # Runs linters for all components within a single job:
+  # golangci-lint (Matrix Adapter, Backup Worker), flake8 + black
+  # (Auth Service), and svelte-check (Homepage).
+  # eslint is deferred until an eslint config exists in the project.
   lint:
     name: Lint & Static Analysis
     runs-on: ubuntu-latest
@@ -155,7 +155,7 @@ jobs:
       - name: Run integration tests (in-network)
         # The test-runner lives on its own `runner` profile so `up` never
         # auto-starts it (a premature `up`-started suite racing this run
-        # corrupts the shared Status API cache / mock state -> flaky tests).
+        # corrupts shared mock state -> flaky tests).
         run: docker compose --profile test --profile runner --env-file .env.test run --rm test-runner
 
       # Step 4: Teardown — always runs, even on failure.

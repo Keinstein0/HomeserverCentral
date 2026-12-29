@@ -14,16 +14,22 @@
 #   1. GHCR login for the PRIVATE images (read-scoped PAT with read:packages):
 #        echo "$GHCR_TOKEN" | docker login ghcr.io -u <user> --password-stdin
 #   2. The tuwunel Matrix homeserver (its own compose project) attaches to
-#      this network so Caddy's reverse_proxy tuwunel:8008 resolves:
-#        docker network connect homeserver_internal <tuwunel-container>
+#      proxy-net so Caddy's reverse_proxy tuwunel:8008 resolves:
+#        docker network connect proxy-net <tuwunel-container>
 #   3. A .env next to this file supplying the secrets referenced below
-#      (see .env.example).
+#      (see .env.example for the full list).
 #
-# Secrets / environment (via .env):
-#   BOT_ACCESS_TOKEN   Matrix bot token for the auth gateway
-#   GATEWAY_SECRET_KEY Random long string signing session cookies
-#   HOMESERVER_URL     Defaults to http://tuwunel:8008
-#   CACHE_TTL_SECONDS  Status API cache window (default 10)
+# Key secrets / environment (via .env):
+#   BOT_ACCESS_TOKEN         Matrix bot token for the auth gateway
+#   GATEWAY_SECRET_KEY       Random long string signing session cookies
+#   HOMESERVER_URL           Defaults to http://tuwunel:8008
+#   MATRIX_ADAPTER_BOT_TOKEN Matrix bot token for matrix-adapter
+#   DEFAULT_NOTIFY_TARGET    Default Matrix DM/room target for alerts
+#   TUWUNEL_ADMIN_ROOM       Admin room ID/alias for backup commands
+#   RESTIC_REPOSITORY        Off-box restic backup repository URL
+#   RESTIC_PASSWORD          Restic repository encryption password
+#   TUWUNEL_BACKUP_DIR       Host path to Tuwunel DB backups (mounted :ro)
+#   TUWUNEL_MEDIA_DIR        Host path to Tuwunel media dir (mounted :ro)
 # =============================================================================
 
 services:
@@ -107,9 +113,8 @@ services:
   # ============================================================
   # Prometheus - Metrics & Monitoring (Docker Hub)
   # ============================================================
-  # Replaces the former custom status-api service. Uses the
-  # official prom/prometheus image; config mounted from the repo
-  # (Prometheus/prometheus.yml).
+  # Uses the official prom/prometheus image; config mounted from
+  # the repo (Prometheus/prometheus.yml).
   prometheus:
     image: prom/prometheus:latest
     container_name: homeserver_prometheus

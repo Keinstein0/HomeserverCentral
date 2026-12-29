@@ -1,0 +1,177 @@
+---
+title: LB M321 - Verteilte Systeme programmieren
+author: Straub Alexander
+repository: https://github.com/Keinstein0/HomeserverCentral
+---
+
+
+*Notiz: Dies ist das unkorrigierte sourcedokument für die tatsächliche dokumentation. Für tatsächliche dokumentation bitte das .odt dokument anschauen*
+
+# Handlungsziel 1:
+## Theorie:
+
+### Architekturen
+Insgesamt gibt es einige unterschiedliche möglichkeiten softwaresysteme zu strukturieren:
+System | Beschreibung | Vorteile | Nachteile | Anwendungsfall | (optional beispiel)
+|---|---|---|---|---|---|
+Monolith | Ein einzelner container/prozess/server führt alle aktionen durch | Einfach zu Bauen, Weniger komplexität im kleinen rahmen | Skaliert schlecht: Für mehr kapazität fast nur vertikal skalierbar, Für mehr Features chaotisch | Bei einem kleinen projekt dessen ziel es ist "einfach funktionieren" | Airlines, Regierung, ERPs
+Client-Server | Viele clients verbinden sich auf wenige server und teilen so die totale last | Weniger serverauslastung nötig wenn clients teil übernehmen | Keine 100%ige kontrolle über die Clients | Web applikationen mit welchen die nutzer über GUIs interagieren, Online Games | Hier die Kombination aus Nginx (frontend) und dem MatrixAuthGateway wobei die Clients mit dem Server interagieren, um sich einzuloggen
+SOA (mit ESB) | Ein verteiltes system indem mehrere verteilte prozesse über eine Standardisierte Kommunikationsstelle und Datenbank kommunizieren | Skaliert Horizontal, wiederverwendbare Services und zentrale Steuerung über den ESB, Modularer entwicklungsprozess | Komplexerer austasch zwischen komponenten als beim Monolith, Bottlenecks datenbank und Enterprise Service Bus | Komplexe aber tracebare (ACID) geschäftsanwendungen wie z.b in ERPs | Bankanwendungen, Versicherungen etc.
+Microservices | Individuelle skalierbare services kommunizieren zwischeneinander wobei jeder service genau eine aufgabe erfüllt. Statt wie im SOA besitzt aber hier jeder service seine eigenen Datenbanken statt einem Zentralisierten flaschenhals | Modular und Skalierbar, Komponenten können einfach ausgewechselt und dupliziert werden, Jeder entwickler kann an einem Service nach seinen bevorzugten methoden arbeiten | Multilinguale Projekte, Overhead bei kleineren Projekten, Unübersichtlichere Abläufe | Moderne und Skalierbare Business Applikationen, Webapps | Architektur des gesamten Homeservers
+P2P/Föderiertes System | Ein system in dem unterschiedliche entitäten ein gleiches stück software verfügen und sich dieses über ein standardisiertes protokoll austauschen. Hierbei wird zwischen P2P (Gleichberechtigte Clients ohne Server) und Federated (Gleichberechtigte Server) unterschieden | Vertrauenswürdiger da teile der software auf eigener infrastruktur laufen, Kein zentralisierter server, von dem alles abhängt | Komplexere sicherheit da alle "Peers" als gleich behandelt werden ohne zentralisierte verifikation | Hypermodulare zwischenorganisatorische programme | E-Mail, Matrix
+
+#### Verteilte vs Zentralisierte Systeme verwenden
+**Zentral**: Kein Netzwerk-Overhead zwischen Modulen, einfache ACID-Konsistenz, leichtes Debugging => aber Single Point of Failure und begrenzte (vertikale) Skalierung
+
+**Verteilt**: Höhere Ausfallsicherheit, unabhängige Skalierung und Deployments => aber Netzwerklatenz, komplexere Konsistenz, (Bei föderierten Systemen und Client-Server: weniger vertrauen zwischen komponenten) und höheren Betriebsaufwand (Monitoring, Orchestrierung)
+
+### Wichtige Wörter:
+**Transactions**: Liste von Atomaren änderungen welche auf einmal ausgeführt werden kann um konflikte zwischen gleichzeitigen änderungen zu verhindern. SQL beispielsweise setzt dies mit dem `TRANSACTION` Query um. Wenn jedoch in einer Verteilten Architektur jeder Service seine eigene Datenbank hat, lässt sich dies nicht mehr umsetzen, also kommmen konzepte wie Eventual Consistency zum einsatz.
+
+**CQRS**: (Command Query Responsibility Segregation) Pattern welches Read Operationen von Write Operationen aufteilt und so optimiert. Dadurch können Lese und Schreibmodelle unabhängig voneinander optimiert und skaliert werden.
+
+**Event Sourcing**: Event Sourcing ist das konzept, dass man statt einen Fixen State (z.b Bankkonto 50.- -> Bankkonto 75.-) die Transakton notiert. Dies führt zwar zu einer höheren Datenmenge, erlaubt aber eine bessere Nachverfolgbarkeit und lässt sich sogar mit CQRS verbinden.
+
+### Migration mit Strangler Pattern
+
+Um von einer Architektur zu einer anderen zu migrieren (oft von einem Monolithen zu einer Microservice Architektur) kann man das Strangler pattern anwenden. Hierbei "stranguliert" man praktisch den alten Service indem man mehr und mehr seiner funktionalität auf microservices migriert. Ein Router (reverse proxy) sitzt vor den services und erlaubt so, dass aufgaben eine nach der anderen an dedizierte services weitergegeben werden können. Dies entlastet den monolithen über zeit und führt schneller zu konkreten resultaten als wenn man den ganzen Monolithen in einem schritt ersetzt. 
+
+Die Migration von softwaresysthemen ist generell komplex, denn man will möglichst downtime minimieren und der beste moment um den monolithen auszuwechseln wäre bereits gestern gewesen. So kann es sein dass wenn der prozess zu lang geht dass die verwendeten technologien bis dahin wieder veraltet sind. Auch ist es kompliziert Daten Schrittweise zu migrieren, da diese daten so Redundant und womöglich desynchronisiert in 2 Datenbanken liegen könnten.
+
+
+## Umsetzung in meinem Projekt:
+
+Mein Projekt ist nach Microservices umgesetzt, da ich so einfach und modular vorgebaute services, wie matrix, hinzufügen und entfernen kann. Die architektur kann man so einsehen:
+
+![Container- und Netzwerkarchitektur von HomeserverCentral](assets/architecture.svg)
+
+Obwohl ich zwar schon von Begin an microservices verwendete musste ich tatsächlich eine Strangler Pattern mässige migration durchführen, als ich meine Custom Status API mit dem Standard Prometheus Container Ersetzte. 
+![Git-Verlauf der Migration von der Status API zu Prometheus](assets/git-prometheus-migration.png)
+Prometheus ersetzte die Status API komplett und so wurde auch aus diesem Caddy block:
+```caddy
+	handle_path /api/status/* {
+		import matrix_gate "status-viewers"
+		reverse_proxy status-api:5001
+	}
+```
+Einer der auf prometheus referenzierte:
+```caddy
+	handle_path /api/status/* {
+		import matrix_gate "status-viewers"
+		reverse_proxy prometheus:9090
+	}
+```
+
+## Reflektion
+
+Das Migrieren zu Prometheus war alles in allem ein wenig stressig, denn während ich zwar noch keine Dependencies auf der Status API hatte musste ich trotzdem alle meine container auf die standard prometheus endpunkte anpassen. So musste ich auch für beispielsweise Tuwunel, meinen matrix server, einen adapter in das MatrixAuthGatway einbauen welches den Status von matrix in prometheus übersetzt.
+
+Allgemein bin ich aber sehr zufrieden mit dem wechsel auf prometheus im vergleich zur alten status API die nur up/down anzeigen konnte. Insbesondere einzusehen wie sehr mein server ausgelastet wird finde ich sehr spannend. Um genau zu sein fand ich es noch so spannend dass ich schlussendlich sogar explizit in meinen neusten containern (NATS, backup-worker, matrix-adapter) pakete implementierte die mir höchst detaillierte metriken zu diesen containern geben.
+![Prometheus-Graph der Speichernutzung (process_resident_memory_bytes) pro Service](assets/prometheus-memory-metrics.png)
+
+
+# Handlungsziel 2:
+## Theorie
+
+### Systemkomponentenkathegorien
+Softwarekathegorie | Anwendung | Beispiel
+|---|---|---|
+Reverse Proxy | Router => Welche request geht an welchen service? Verwendet um requests die auf den server kommen an den passenden service weiterzuleiten | Caddy, Nginx Proxy Manager
+Message Broker | Asynchrone entkopplung der kommunikation zwischen services, ideal für das abfedern von Lastspitzen | RabbitMQ, NATS
+Monitoring | Überwachung der Funktionstüchtigkeit der Komponenten, geeignet wenn man ein problem diagnostizieren muss | Prometheus
+Auth/IAM | Authentifizierung und Autorisierung, oft direkt einbaubar in Reverse Proxy, sollte man verwenden wenn nicht jeder zugriff auf alles haben sollte | MatrixAuthGatway container
+Storage/Cache | Lagerung und austausch von Daten für datenpersistenz | BackupWorker (verbindet zu remote file storage), Matrix (message datenbank)
+Service Discovery | Identifizierung der Services inklusive mit skalierung | Docker
+
+### Message Queues
+
+Wenn eine Request etwas zu machen nicht so hoch prioritisiert ist wie HTTP, welches eine sofortige antwort erwartet. Kann man eine Message Queue verwenden. Im gegensatz zu HTTP, welches synchron sofort eine antwort will, agiert eine message queue als eine langsame schlange von events die services einen nach dem anderen nach dem Prinzip der Enventual Consistency abarbeiten können. Man kann sich dies wie eine art Trello Board vorstellen auf dem es sogenante "Pub(lisher)s" gibt, welche events Publizieren und "Sub(scriber)s" die diese events entgegennehmen und abarbeiten. Das Publizieren eines Events passiert praktisch nach fire and forget, also auch wenn der Zielservice gerade down ist kann dieser das Event bearbeiten sobald er wieder online kommt. 
+
+Dies macht es besonders nützlich für hintergrundevents wie beispielsweise das Durchführen einer Zahlung. Das schnelle synchone frontend kann hier eine nachricht publizieren "Hey alle abbonenten von payment.purchase, kunde X muss 15CHF zahlen" und ein abbonent dieses events lädt es herunter um es zu bearbeiten. Hierbei ist der publikator vom subscriber komplett getrennt, was komponenten modularer und austauschbarer macht.
+
+## Umsetzung in meinem Projekt
+
+Wie bereits erklärt kommen die meisten Komponenten in meinem Projekt zum einsatz. Prometheus ist bei der Maintenance des servers besonders nützlich, denn damit erhalte ich eine übersicht über den status meiner services.
+![Prometheus Target Health Übersicht mit allen 8 aktiven Services](assets/prometheus-targets.png)
+Nicht nur kann ich wie in diesem Bild sehen ob die services aktuell laufen, sondern es erstellt auch eine historie über zeit. Prometheus fragt die /metrics endpunkte der jeweiligen services periodisch ab und erkennt so latenzen, uptime sowie viele weitere interessante metriken wie z.b CPU/RAM usage. Alle diese informationen kann ich zentralisiert von diesem server anzeigen. Des weiteren kann ich prometheus auch direkt über die API anfragen und mir so in meinem eigenen frontend ein dashboard zu meinem server status bauen.
+
+
+Für meine message Queue verwende ich NATS denn NATS verwendet passiv weniger ressourcen als grössere MQs wie RabbitMQ. Bei mir wird es verwended um im hintergrund backups durchzuführen. Hierbei publiziert NATS automatisch alle 24h ein event welches den gesamten backup prozess triggert. Hier die Konfiguration meiner message Queue. Jetstream ist hier das tool welches diese events auf meiner SSD sicher speichert:
+```conf
+server_name: "homeserver-nats"
+port: 4222
+
+# Internal HTTP monitoring endpoint (/healthz, /varz, /jsz, /connz).
+# Never published to the host in production.
+http_port: 8222
+
+jetstream {
+  store_dir: "/data"
+  max_memory_store: 128M
+  max_file_store: 1G
+}
+```
+
+## Reflexion
+Die entwicklung an diesem Projekt war schon immer ein wenig ärgerlich. Glücklicherweise konnte ich das DevOps modul dazu verwenden dieses Projekt vernünftig aufzusetzen aber es brauchte dennoch sehr viel zeit und aufwand. So musste ich für die entwicklung dieses tools in meinem devcontainer wiederrum docker installieren um die container testen zu können. Ausserdem musste ich externe services wie tuwunel mit einem mock im dev und testsetup wiederspiegeln. Hier half mir insbesondere das automatisierte testsetup, denn so konnte ich in einem kontrollierten, immergleichen, environment testen ob noch alles sauber miteinander interagiert. Ich musste auch das Caddyfile so konfigurieren dass es für beides: mein Prod und Dev environment funktionierte. So musste ich beispielsweise `AUTO_HTTPS=off` definieren so dass es nicht versuchte für meinen localhost ein zertifikat zu bestellen.
+
+Ich musste auch 2 komplett separate docker-composes erstellen, den das test-compose involvierte noch weitaus mehr komponenten welche ich brauchte für den austausch zwischen irgendwelchen komponenten. 
+
+Trotzdem bin ich recht froh dass ich keinen Monolithen gebaut habe, denn so kann ich fertige komponenten direkt vom internet holen und sie sauber mit meinem setup interagieren lassen. Für ein eventuelles kleineres projekt jedoch würde sich so ein entwicklungschaos aber nicht lohnen. Für die zukunft weis ich jetzt aber dass ich mein Testsetup von anfang an von meinem Prodsetup trennen muss, eventuell sogar jede komponente alleine entwickeln und anhand mocks testen und erst im absolut finalen schritt diese erst zusammenbringen.
+
+# Handlungsziel 3:
+## Theorie
+
+### Schnittstellen
+Generell gibt es 2 arten von möglichen Schnittstellen: Synchrone und Asynchrone:
+
+#### Synchrone Schnittstellen
+Synchrone Schnittstellen wie http verhalten sich funktional wie ein Anruf: Person A ruft Person B an und beide sind wärend dem informationsaustausch komplett beschäftigt. Es wird entweder mit einer sofortigen antwort oder einer sofortigen fehlermeldung gerechnet. Dies ist nützlich bei vordergründigen aufgaben wie das serven eines Frontends, wobei der nutzer entweder sofort die seite oder sofort einen error sehen will.
+
+#### Asynchrone Schnittstellen
+Asynchrone Schnittstellen wie Message Queues verhalten sich eher wie ein E-Mail: Person A sended ein E-Mail an Person B. Hierbei erwartet person A nicht eine sofortige Antwort und kann weiterarbeiten. Person B kann die nachricht bearbeiten sobald sie jeweils zeit hat. Dies ist besonders nützlich für hintergrundaufgaben wie das durchführen von backups oder die Synchronisation zwischen Datenbanken
+
+### Schwierigkeiten
+Bei dem Austausch zwischen services können einige Probleme vorkommen. Insbesondere da so viele unterschiedliche individuelle komponenten vorhanden sind. Ein beispielproblemfall wäre beispielsweise im fall dass ein Service down wäre. Auf dies müssten alle anderen container, die mit diesem interagieren, reagieren. Hier kann man mit retries und timeouts arbeiten um zu verhindern, dass andere container auch kaputt gehen. Weitere probleme können pfadkollisionen sein, denn jeder service muss einen einzigartigen pfad vom reverse proxy erhalten. Ist dies nicht der fall kann es zu konflikten zwischen resourcen führen. 
+
+### Authentication und Authorization
+In einem verteilten system muss man Authentifikation (Wer greifft zu?) und Authorisation (Was darf dieser machen) sicher implementieren. Insbesondere da das system verteilt ist macht es nur wenig sinn jeden service individuell sein Auth handeln zu lassen und führt zu viel unnötigen programmieraufwand. Daher macht es sinn diese aufgaben einem Zentralisierten Service zu übergeben und diesen direkt in den Reverse Proxy zu integrieren. Hierbei übernimmt der Service die Rolle der Authentication indem es anhand einer logik (bsp. Benutzername + Passwort) die identität des Nutzers Erkennt und Validiert. Anhand dieser bestätigten identität kann der Reverse Proxy die Authorization übernehmen. Viele Reverse Proxies (so auch Caddy) bieten dieses Feature native an.
+
+
+## Umsetzung in meinem Projekt
+### Backup Workflow mit NATS
+In projekt verwende ich hauptsächlich Synchrone Schnittstellen wie HTTP für sofortige, synchrone antworten auf anfragen. Einige Prozesse, die jedoch nicht mit priorität "Sofort" laufen müssen (wie beispielsweise der Backupzyklus meiner Services) laufen über nats. Hierbei läuft der Backupprozess wie folgt ab:
+
+```mermaid
+sequenceDiagram
+    participant NATS as NATS 2.14 (JetStream)
+    participant Adapter as matrix-adapter
+    participant Tuwunel as tuwunel
+    participant Worker as backup-worker (restic)
+    participant Remote as Off-Box Repo (R2 / B2 / SFTP)
+
+    Note over Worker,NATS: On startup, backup-worker registers schedules.backup.tuwunel (0 3 * * * Europe/Zurich)
+    NATS->>Adapter: Fires backup.tuwunel.requested
+    Adapter->>Tuwunel: GET /_matrix/client/v3/sync?timeout=0 (capture next_batch)
+    Adapter->>Tuwunel: PUT /send/m.room.message ("!admin server backup-database")
+    Adapter->>Tuwunel: Long-poll /_matrix/client/v3/sync?since=...
+    Tuwunel-->>Adapter: Reply: "Database backup created successfully"
+    Adapter->>NATS: Publish backup.tuwunel.snapshot_ready
+    NATS->>Worker: Deliver backup.tuwunel.snapshot_ready
+    Worker->>Remote: restic backup (:ro db backup + media) & forget --keep-daily 7 --prune
+    Remote-->>Worker: Snapshot saved & pruned
+    Worker->>NATS: Publish notify.backup ("Tuwunel backup succeeded in X.Xs")
+    NATS->>Adapter: Deliver notify.backup
+    Adapter->>Tuwunel: Send Matrix DM to DEFAULT_NOTIFY_TARGET
+```
+
+*(If any step fails, `matrix-adapter` or `backup-worker` publishes a failure message to `notify.backup`, and JetStream retries delivery according to consumer backoff.)*
+
+Da das senden einer bestätigungsnachricht sowie das Durchführen eines backups hintergrundaufgaben sind, laufen diese über Nats. Dass dies Funktioniert sieht man in meinem Persöhnlichen chat mit dem Bot:
+![alt text](image.png)
+
+
+
+## Reflexion
+
+

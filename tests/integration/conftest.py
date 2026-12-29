@@ -27,7 +27,7 @@ import requests
 # Caddy container via Docker DNS aliases; service names resolve directly.
 # ---------------------------------------------------------------------------
 CADDY_MATRIX_URL = "http://matrix.keinstein0.ch"  # Matrix client + S2S vhost
-CADDY_STATUS_URL = "http://status.keinstein0.ch"  # Gated status UI vhost
+CADDY_STATUS_URL = "http://status.keinstein0.ch"  # Gated Prometheus UI vhost
 CADDY_WWW_URL = "http://www.keinstein0.ch"        # Homepage + /api/status vhost
 GATEWAY_URL = "http://matrix-auth-gateway:5000"   # direct to the gateway
 PROMETHEUS_URL = "http://prometheus:9090"         # direct to Prometheus
@@ -41,10 +41,6 @@ MOCK_URL = "http://tuwunel:8008"                  # direct to the mock homeserve
 
 # Back-compat alias: most Caddy-fronted scenarios run through the www vhost.
 CADDY_URL = CADDY_WWW_URL
-
-# Cache TTL from .env.test (seconds). Tests wait this long + a buffer for
-# the Status API cache to expire.
-CACHE_TTL = int(os.environ.get("CACHE_TTL_SECONDS", "2"))
 
 # Paths for INT-CMP-01/02, which shell out to `docker compose` (the runner
 # mounts the repo read-only at /workspace and the Docker socket).
@@ -81,7 +77,7 @@ def stack():
     _wait_for(f"{MATRIX_ADAPTER_URL}/healthz", timeout=120)
     _wait_for(f"{BACKUP_WORKER_URL}/healthz", timeout=120)
     # The matrix vhost serves client + S2S discovery; /login.html on www
-    # depends on the homepage-build one-shot having populated static_build.
+    # is served by the homepage nginx container via Caddy.
     _wait_for(f"{CADDY_MATRIX_URL}/.well-known/matrix/client", timeout=120)
     _wait_for(f"{CADDY_WWW_URL}/login.html", timeout=120)
 
@@ -119,20 +115,8 @@ def auth_headers(cookie_value):
     return {"Cookie": f"matrix_auth_session={cookie_value}"}
 
 
-def wait_for_cache_expiry(extra=1):
-    """Sleep long enough for the Status API cache to expire."""
-    time.sleep(CACHE_TTL + extra)
-
-
 def mock_admin(action):
     """Call a /__admin/* endpoint on the mock and return the JSON response."""
     resp = requests.post(f"{MOCK_URL}/__admin/{action}", timeout=5)
-    resp.raise_for_status()
-    return resp.json()
-
-
-def mock_stats():
-    """Return the mock's request counts as a dict."""
-    resp = requests.get(f"{MOCK_URL}/__admin/stats", timeout=5)
     resp.raise_for_status()
     return resp.json()

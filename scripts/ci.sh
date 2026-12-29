@@ -36,10 +36,8 @@ fail() {
 # =============================================================================
 step "Step 1: Lint & Static Analysis"
 
-# --- Status API, Matrix Adapter & Backup Worker (Go) ---
+# --- Matrix Adapter & Backup Worker (Go) ---
 if command -v golangci-lint &>/dev/null; then
-    (cd "$ROOT/StatusAPI" && golangci-lint run --config .golangci.yml ./...) \
-        && ok "golangci-lint (Status API)" || fail "golangci-lint (Status API)"
     (cd "$ROOT/MatrixAdapter" && golangci-lint run --config .golangci.yml ./...) \
         && ok "golangci-lint (Matrix Adapter)" || fail "golangci-lint (Matrix Adapter)"
     (cd "$ROOT/BackupWorker" && golangci-lint run --config .golangci.yml ./...) \
@@ -72,9 +70,7 @@ fi
 # =============================================================================
 step "Step 2: Unit Tests"
 
-# --- Status API, Matrix Adapter & Backup Worker (Go) ---
-(cd "$ROOT/StatusAPI" && go test -v -race ./...) \
-    && ok "Go unit tests (Status API)" || fail "Go unit tests (Status API)"
+# --- Matrix Adapter & Backup Worker (Go) ---
 (cd "$ROOT/MatrixAdapter" && go test -v -race ./...) \
     && ok "Go unit tests (Matrix Adapter)" || fail "Go unit tests (Matrix Adapter)"
 (cd "$ROOT/BackupWorker" && go test -v -race ./...) \
@@ -117,8 +113,7 @@ docker compose --profile test --env-file "$ROOT/.env.test" \
 # through Docker DNS aliases (see docker-compose.yml), so the suite
 # exercises the exact production virtual hosts. The runner lives on its own
 # `runner` profile so `up` never auto-starts it (a premature up-started
-# suite would race this one and corrupt the shared Status API cache /
-# mock state -> flaky INT-STA-03/04/05).
+# suite would race this one and corrupt shared mock state -> flaky tests).
 docker compose --profile test --profile runner --env-file "$ROOT/.env.test" \
     -f "$ROOT/docker-compose.yml" run --rm test-runner \
     && ok "Integration tests" || fail "Integration tests"

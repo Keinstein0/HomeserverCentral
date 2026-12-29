@@ -4,7 +4,7 @@ set -e
 
 # Install CLI Utilities first
 echo "Installing utilities..."
-sudo apt-get update && sudo apt-get install -y tree htop dnsutils net-tools
+sudo apt-get update && sudo apt-get install -y curl wget jq tree htop dnsutils net-tools
 
 # Safely attempt to add Caddy repository
 echo "Setting up Caddy repository..."
@@ -15,16 +15,9 @@ echo "deb [signed-by=/usr/share/keyrings/caddy-archive-keyring.gpg] https://pkgs
 sudo apt-get update || true
 sudo apt-get install -y caddy || echo "WARNING: Caddy installation failed, skipping for now."
 
-# -------------------------------------------------------------
-# Install Language Servers for mcp-language-server
-# -------------------------------------------------------------
-echo "Installing Language Servers..."
-sudo npm install -g typescript typescript-language-server svelte-language-server pyright || true
-
-# Ensure Go binaries (gopls, mcp-language-server) are in PATH
+# Ensure Go binaries (e.g. golangci-lint) are in PATH
 echo 'export PATH="$PATH:$HOME/go/bin"' >> ~/.bashrc
 export PATH="$PATH:$HOME/go/bin"
-# -------------------------------------------------------------
 
 # Setup project directory
 cd /workspaces/HomeserverCentral

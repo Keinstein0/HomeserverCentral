@@ -146,3 +146,19 @@ func TestParseSchedule(t *testing.T) {
 		}
 	}
 }
+
+func TestBackupsStreamConfigKeepsSchedulesAlive(t *testing.T) {
+	cfg := BackupsStreamConfig()
+	if cfg.MaxAge != 0 {
+		t.Fatalf("BACKUPS stream must have MaxAge=0 so schedules never expire, got %v", cfg.MaxAge)
+	}
+	if cfg.MaxMsgsPerSubject <= 0 {
+		t.Fatalf("BACKUPS stream should bound history via MaxMsgsPerSubject, got %d", cfg.MaxMsgsPerSubject)
+	}
+	if !cfg.AllowMsgSchedules {
+		t.Fatal("BACKUPS stream must enable AllowMsgSchedules")
+	}
+	if !cfg.AllowRollup {
+		t.Fatal("BACKUPS stream must enable AllowRollup so schedule updates replace prior schedules")
+	}
+}

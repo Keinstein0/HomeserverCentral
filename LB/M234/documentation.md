@@ -44,7 +44,7 @@ So hatte Github klar den Vorteil da es schon in meine Versionierungssoftware ein
 Der Vorteil von Trello hingegen war die starke modularität mittels extensions. Mit diesen könnte ich eben wie bei github Commits und Branches an sogenannte Karten anhängen. Ein weiterer Vorteil von trello war auch, dass ich mich damit bereits bei start des Projektes auskannte und daher recht effizient von beginn an entwickeln konnte. 
 
 Schlussendlich entschied ich mich für Trello, da damit schon vertraut war. 
-![alt text](documentationAssets/trello.png)
+![alt text](assets/trello.png)
 Ich modifizierte es zudem mit der GitHub erweiterung, um die prinzipien der Nachvollziehbaren entwicklung umzusetzen, sowie der Subtask extension, da ich so meine anforderungen hierarchisch sortieren konnte. 
 
 Reflexiv betrachtet funktionierte trello schlechter als erwartet für mein Projekt. Aufgrund davon dass es ein externes tool war vergas ich oft das Board zu updaten. Auch war das ahnängen der jeweiligen Commits eine sehr zeitaufwändige sache verglichen mit wie github issues es gemacht hätte. Auch waren die Subtasks eher nachteilhaft implementiert. Ich hoffte dadurch die individuellen anforderungen auf themenbereiche zu unterteilen, jedoch führte das netto jedoch nur zu mehr chaos. 
@@ -82,7 +82,7 @@ Um in meinem repository so strukturiert wie möglich zu arbeiten, sind alle rele
 Dieses modell funktioniert auch in softwareprojekten mit mehreren mitgliedern, denn so entwickelt jeder entwickler auf einem branch ohne sich gegenseitig in den weg zu kommen. 
 
 Die Pull Requests erlauben mir zudem präzise zu verwalten was auf den Main branch darf und was nicht. Die automatisierten tests via GitHub actions bestätigen ausserdem dass die PR sicher ist um mit dem main branch vereint zu werden.
-![alt text](documentationAssets/git.png)
+![alt text](assets/git.png)
 Im bild sieht man die interaktion zwischen den unterschiedlichen feature branches und dem main branch.
 
 ## 3. Artefaktverwaltung
