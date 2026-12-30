@@ -247,7 +247,7 @@ Generell gibt es 2 arten von skalierung:
 Braucht ein prozess mehr ressourcen werden diese alleine von der Hostmaschine bereitgestellt. Braucht also eine datenbank beispielsweise mehr speicherplatz muss die Hostmaschine aufgerüstet werden. Dies ist zwar technisch simpler umzusetzen, jedoch steigen mit dieser methode die skalierungskosten exponentiell. Ein computer mit einer 512GB SSB lässt sich noch einfach auftreiben im vergleich zu einem solchen mit jeweils 2TB, 8TB oder 128TB.
 
 #### Horizontale Skalierung
-Braucht in der Horizontalen skalierung ein prozess mehr leistung, wird der prozess selber über mehrere hostmaschinen aufgeteilt. Braucht also eine datenbank mehr speicherplatz kann eine zweite maschine angeschafft werden und die anfgragen werden zwischen den beiden servern aufgeteilt. Dies ist jedoch technisch anspruchsvoller, denn anfragen müssen serverindempondent laufen. Der vorteil bei dieser lösung ist aber dass kosten nur linear steigen: Braucht der server 8TB speicher lässt sich der traffic auf jeweils 16 "nodes" mit jeweils 512GB SSD aufteilen. 
+Braucht in der Horizontalen skalierung ein prozess mehr leistung, wird der prozess selber über mehrere hostmaschinen aufgeteilt. Braucht also eine datenbank mehr speicherplatz kann eine zweite maschine angeschafft werden und die anfgragen werden zwischen den beiden servern aufgeteilt. Dies ist jedoch technisch anspruchsvoller, denn anfragen müssen zustandslos laufen. Der vorteil bei dieser lösung ist aber dass kosten nur linear steigen: Braucht der server 8TB speicher lässt sich der traffic auf jeweils 16 "nodes" mit jeweils 512GB SSD aufteilen. 
 
 ### Dokumentation & OpenAPI
 Insbesondere in Verteilten systemen ist dokumentation Kritisch. Da die jeweiligen services über Schnittstellen-Verträge kommunizieren ist es wichtig dass diese Schnittstellen-Verträge klar und aktuell dokumentiert sind. 
@@ -259,7 +259,7 @@ Im vergleich zu Zentralisierten Monolithischen systemen ist das Debuggen von ver
 
 Wie auch mit jeder anderen Software ist die sicherstellung der Funktionstüchtigkeit auch bei Microservices zentral. So lassen sich die einzelnen technischen komponenten wie auch in den Vorherigen modulen über die bekannten unit tests testen. Was jedoch insbesondere bei verteilten systemen sehr hilfreich sein kann ist das Testen der Fertigen komponenten selber mit integrationstests. So kann man die einhaltung der Schnittstellen-Verträge garantieren. 
 
-Abgesehen von einer Analyse des Codes ist es jedoch auch hilfreich das tatsächlich laufende system zu überprüfen. Der code kann noch so hochwertig sein wenn gewisse entitäten die stromversorgung des staubsaugers über diejenige des Homeservers prioritisieren. Hier kann mit monitoring (z.b Prometheus), healthchecks (Docker /healtz) und Logging (Grafana?) nachgeholfen werden. Diese tools erlauben die überprüfung der funktionstätigkeit von systemen die im betrieb sind.
+Abgesehen von einer Analyse des Codes ist es jedoch auch hilfreich das tatsächlich laufende system zu überprüfen. Der code kann noch so hochwertig sein wenn gewisse entitäten die stromversorgung des staubsaugers über diejenige des Homeservers prioritisieren. Hier kann mit monitoring (z.b Prometheus), healthchecks (Docker /healtz) und Logging (Loki) nachgeholfen werden. Diese tools erlauben die überprüfung der funktionstätigkeit von systemen die im betrieb sind.
 
 Wie ich in meinem projekt zum schluss erkannte haben automatisierte tests zwar einige vorteile wie geschwindigkeit, reproduzierbarkeit und mehr simpilizität, da man keinen komplizierten teststack aufbauen muss um regressionen über 8 container weg zu tracken. Allerdings haben sie jedoch auch einige probleme, denn so kann man primär nur für probleme testen, an die man denkt und langzeitige probleme festzustellen ist auch kritisch. Daher macht es sinn sich nicht nur auf eine der beiden methoden zu fokussieren und neben automatisiertem Testing und Monitoring auch Nutzerfeedback (z.b zu UI/UX und Edge Cases/Bug reports) zu verwenden und auch manuell aufmerksam probleme zu identifizieren.
 
@@ -368,7 +368,8 @@ While reading code, configs, or docs, actively watch for:
 ```
 
 #### Entwicklung gegen eine Spezifikation
-Matrix ist kein einzelnes programm sondern eine Spezifikation zum austausch von nachrichten. Daher gibt es eine offizielle spezifikation mit allen endpunkten und wie sie auszusehen haben die die jeweiligen server/clients zu implementieren haben. Diese werden auch von meinen "pseudo clients" wie dem matrix auth gateway oder dem notifier eingehalten. Diese implementieren alle gegen die bestehende *Matrix Client-Server API v3* spezifikation. 
+Matrix ist kein einzelnes programm sondern eine Spezifikation zum austausch von nachrichten. Daher gibt es eine offizielle spezifikation mit allen endpunkten und wie sie auszusehen haben die die jeweiligen server/clients zu implementieren haben. Diese werden auch von meinen "pseudo clients" wie dem matrix auth gateway oder dem notifier eingehalten. Diese implementieren alle gegen die bestehende *Matrix Client-Server API v3* spezifikation. Beispiele von endpunkten wären z.b: `POST /_matrix/client/v3/login` oder `GET /_matrix/client/v3/rooms/{roomId}/joined_members`
+
 
 Des weiteren wurde auch ein grossteil des codes in diesem Projekt gegen eine spezifikation von KI modellen implementiert. Ein beispiel hierfür wäre das dokument `TESTING.md` welches als spezifikation für die funktionsweise der Tests diente.
 ![alt text](image-1.png)
@@ -379,12 +380,12 @@ Die fehlerbehebung in diesem projekt war auch sehr *interessant*, denn zwar hatt
 
 Aber hatte ich nach wie vor einige probleme die ich nicht hätte voraussehen können mit einfachen unit tests. Beispielsweise lernte ich soeben, als ich nach weihnachten dieses dokument schrieben wollte, dass nach nur schon 7 täglichen backups mein prozess scheinbar gecrasht war oder ähnlich.
 ![alt text](image-3.png)
-*referenzpunkt: heute, an dem tag an dem ich hier schreibe, ist der 30. dezember*
+*referenzpunkt: heute, an dem tag an dem ich hier schreibe, ist der 30. dezember, wie man sieht läuft es seit dem fix gestern wieder*
 
 Als ich jedoch auf prometheus den status des containers checkte sah es so aus als wäre dieser nach wie vor online.
 ![alt text](image-4.png)
 
-Was könnte hier nur passiert sein? Da ich keine error nachricht bekommen hatte und auch dieser service lief konnte ich den fehler auf NATS einschliessen. Also validierte ich ob es das geschedulte event noch gab, welches alle 24h die backupchoreographie ausführen sollte und:
+Was könnte hier nur passiert sein? Da ich keine error nachricht bekommen hatte und auch dieser service lief konnte ich den fehler auf NATS einschliessen. Also validierte ich ob es das geschedulte event noch gab mit dem query `jetstream_stream_total_messages{stream_name="BACKUPS"}`, welches alle 24h die backupchoreographie ausführen sollte und:
 
 ![alt text](image-5.png)
 
@@ -395,3 +396,5 @@ Wie sich herausstellte war eine konfiguration dafür verantwortlich, die events 
 Zum schluss fand ich es sehr spannend auf einem grösseren projekt mit einigem authentischen Spec Drift arbeiten zu können für dieses modul. So tauschte ich nämlich die veraltete status API mit prometheus aus was direkt 5 dokumentationen varaltete. Ich fand es auch angenehm dass ich diese dokumentationen schliesslich mit hilfe eines KI agenten dann updaten konnte statt diese manuell updaten zu müssen. 
 
 Leider dufte ich, wie bereits im Fehlerbehebungsteil beschrieben, dann auch herausfinden dass die automatisierten tests doch nicht immer alles aufhalten. Realistisch wäre es nicht dies bereits in der CI zu fangen, jedoch wäre es hier ganz klar nützlich alerts zu bekommen falls es ein solches problem gibt. Anderweitig verzichtete ich nämlich bewusst auf alerts mit dem hintergedanken, dass das hauptproblem bei der Verfügbarkeit meines servers bisher war, dass dieser ausgesteckt wurde was auch den prozess der mir eine nachricht hätte senden sollen heruntergenommen hätte. 
+
+# Allgemeine Reflextion
