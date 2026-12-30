@@ -228,7 +228,153 @@ Das Hauptproblem hier lag dabei als ich mir überlegen musste wo ich die asynchr
 
 # Handlungsziel 4:
 ## Theorie
+### Container + Virtualisierung
+Beim arbeiten mit Microservices ist es wichtig dass man diese Services überhaupt isolieren kann. Dort kommt die Virtualisierung mit docker ins spiel. So laufen auf meinem homeserver beispielsweise einige services in unterschiedlichsten sprachen:
+ - Das auth backend läuft in python
+ - Die proxies verwenden go
+ - Die homepage basiert auf zu html/css/js compilierten svelte code geservt von nginx
+Dass alle diese umgebungen auf meinem Server isoliert laufen können braucht es *virtualisierung*. Das heisst dass prozesse isoliert werden aber trotzdem mit einer abstraktion der unterliegenden Betriebssystemfunktionen interagieren können. Für diese isolation gibt es 2 praktische wege:
+**Virtual Machines** sind ein stück software welches wiederrum ein vollständiges betriebssystem für einen prozess ~provided~
+**Container** sind die neuere alternative, in diesen wird innenliegenden containern nur die minimal nötigen funktionen eingepackt, was sie für kleinere prozesse effizienter macht
+
+Bei microservices konkret, wie auch auf meinem Homeserver, machen container mehr sinn. Abgesehen von der kleineren grösse und overhead für minimale prozesse gibt es noch einige weitere vorteile:
+ - Modularität: container können als fixfertiges paket importiert und verwendet werden. Statt nötige runtimes für sprachen zu installieren kann man einfach `docker compose up -d` und es läuft
+ - Sicherheit: Da container isoliert laufen und individuell keinen root access haben erschwert es das übernehmen der host maschine. *(macht dies aber nicht unmöglich)*
+
+### Skalierung
+Generell gibt es 2 arten von skalierung:
+#### Vertikale Skalierung
+Braucht ein prozess mehr ressourcen werden diese alleine von der Hostmaschine bereitgestellt. Braucht also eine datenbank beispielsweise mehr speicherplatz muss die Hostmaschine aufgerüstet werden. Dies ist zwar technisch simpler umzusetzen, jedoch steigen mit dieser methode die skalierungskosten exponentiell. Ein computer mit einer 512GB SSB lässt sich noch einfach auftreiben im vergleich zu einem solchen mit jeweils 2TB, 8TB oder 128TB.
+
+#### Horizontale Skalierung
+Braucht in der Horizontalen skalierung ein prozess mehr leistung, wird der prozess selber über mehrere hostmaschinen aufgeteilt. Braucht also eine datenbank mehr speicherplatz kann eine zweite maschine angeschafft werden und die anfgragen werden zwischen den beiden servern aufgeteilt. Dies ist jedoch technisch anspruchsvoller, denn anfragen müssen serverindempondent laufen. Der vorteil bei dieser lösung ist aber dass kosten nur linear steigen: Braucht der server 8TB speicher lässt sich der traffic auf jeweils 16 "nodes" mit jeweils 512GB SSD aufteilen. 
+
+### Dokumentation & OpenAPI
+Insbesondere in Verteilten systemen ist dokumentation Kritisch. Da die jeweiligen services über Schnittstellen-Verträge kommunizieren ist es wichtig dass diese Schnittstellen-Verträge klar und aktuell dokumentiert sind. 
+
+Hierbei kommt OpenAPI ins spiel, denn es ist ein maschinenlesbares format für genau diese Schnittstellen-Verträge. OpenAPI zu verwenden bringt jedoch noch weitere vorteile als einfache dokumentation, denn als standard gibt es einige tools (wie z.b Swagger) die einem erlauben Automatisierte sowie Manuelle Tests einfach durchzuführen. 
+
+### Überprüfung & Fehlerbehebung
+Im vergleich zu Zentralisierten Monolithischen systemen ist das Debuggen von verteilten systemen jedoch um einiges komplizierter. So hat man beispielsweise keinen eindeutigen stack trace, keine zentralisierten logs oder sogar stille fehler dass man fehlverhalten gar nicht erst erkennt.
+
+Wie auch mit jeder anderen Software ist die sicherstellung der Funktionstüchtigkeit auch bei Microservices zentral. So lassen sich die einzelnen technischen komponenten wie auch in den Vorherigen modulen über die bekannten unit tests testen. Was jedoch insbesondere bei verteilten systemen sehr hilfreich sein kann ist das Testen der Fertigen komponenten selber mit integrationstests. So kann man die einhaltung der Schnittstellen-Verträge garantieren. 
+
+Abgesehen von einer Analyse des Codes ist es jedoch auch hilfreich das tatsächlich laufende system zu überprüfen. Der code kann noch so hochwertig sein wenn gewisse entitäten die stromversorgung des staubsaugers über diejenige des Homeservers prioritisieren. Hier kann mit monitoring (z.b Prometheus), healthchecks (Docker /healtz) und Logging (Grafana?) nachgeholfen werden. Diese tools erlauben die überprüfung der funktionstätigkeit von systemen die im betrieb sind.
 
 ## Umsetzung in meinem Projekt
+### Docker auf meinem Server
+Wie im bereich Container bereits erwähnt verwendet mein Homeserver einige docker container die isoliert voneinander arbeiten. So kann ich mein multilinguales homeserver projekt in standardisierte minimale container passen. 
+
+Das hier ist der container des backup workers. Wie man anhand des multistage dockerfiles sieht werden nur die minimal nötigen abhängigkeiten mitgepackt um einen leichten container zu gewährleisten.
+
+```dockerfile
+# syntax=docker/dockerfile:1
+
+# =============================================================================
+# Builder stage - compile a statically linked, CGO-disabled Go binary.
+# =============================================================================
+FROM golang:1.26-alpine AS builder
+
+WORKDIR /src
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+
+RUN CGO_ENABLED=0 GOOS=linux \
+    go build -trimpath -ldflags="-s -w" -o /out/backupworker ./cmd/backupworker
+
+# =============================================================================
+# Runtime stage - minimal Alpine image with restic + ca-certificates (non-root).
+# =============================================================================
+FROM alpine:3
+
+RUN apk add --no-cache ca-certificates restic tzdata && \
+    addgroup -S app && adduser -S -G app app && \
+    mkdir -p /cache/restic /restic-repo && \
+    chown -R app:app /cache /restic-repo
+
+COPY --from=builder /out/backupworker /usr/local/bin/backupworker
+
+ENV RESTIC_CACHE_DIR=/cache/restic
+
+USER app
+EXPOSE 5003
+
+ENTRYPOINT ["backupworker"]
+```
+
+### Skalierung
+Da mein homeserver generell recht minimal ist entschied ich mich dafür die skalierbarkeit nicht aktiv zu prioriitsieren. Während die go container alle stateless sind und skalierbar wären verwendet das matrix auth gateway (in python) eine in memory liste `SESSIONS: dict[str, dict] = {}` die ohne weiteres nicht zwischen mehreren instanzen geteilt werden könnte. Wollte ich meinen homeserver jedoch wirklich skalieren müsste ich diesen mechanismus mit einer stateless validation (z.b JWT) ersetzen oder die liste zwischen containern mit beispielsweise Redis teilen.
+
+```python
+# In-memory server-side session + membership caches.
+# Fine for a single-instance homelab deployment; lost on restart (users
+# just log in again). Swap for Redis if you ever run >1 replica.
+SESSIONS: dict[str, dict] = {}
+MEMBERSHIP_CACHE: dict[tuple[str, str], tuple[float, bool, int]] = {}
+
+[...]
+
+
+# Create session on successfull login attempt
+# Returns cookie and appends matching session to internal map on success
+# Redirects to unauthorized screen if not authorized
+@app.route("/login", methods=["POST"])
+def login_post():
+	[...]
+
+    SESSIONS[session_id] = {
+        "user_id": canonical_user_id,
+        "access_token": access_token,
+        "created_at": time.time(),
+    }
+    log.info("Login OK for %s", canonical_user_id)
+
+	[...]
+
+    resp.set_cookie(
+        COOKIE_NAME,
+        signed,
+        max_age=SESSION_MAX_AGE,
+        httponly=True,
+        secure=True,
+        samesite="Lax",
+        domain=COOKIE_DOMAIN,
+    )
+    return resp
+```
+
+### Dokumentation
+#### Markdown Dokumentationen:
+Auch beim dokumentieren war KI sehr hilfreich beteiligt. So konnte ich damit veraltete dokumentationen schnell (und mit schönen grafiken) auf den neusten stand bringen. So enthält auch mein `AGENTS.md` diese klause:
+```markdown
+## 2. Debt & Stale-Doc Radar
+
+While reading code, configs, or docs, actively watch for:
+- Outdated or untrustworthy documentation that contradicts the actual code
+- Chaotic interactions, tight coupling, or fragile workarounds between services/containers
+- Unclean placeholders, dead config, or unused code
+
+**Behavior when spotted:**
+- **Never derail** the current task to fix unrelated debt immediately.
+- **Notify** me briefly in chat (e.g., `Debt spotted: ...`).
+- **Log it directly** as a concise dated checkbox item in **Section 4** below (allowed even during fast/read-only sessions so I can approve the log entry in the editor and keep a clean trail for later cleanup passes).
+- **Do not blindly trust** any file listed under Section 4 — verify against the actual code first.
+- Clear resolved items from Section 4 when we run a cleanup pass.
+```
+
+#### Entwicklung gegen eine Spezifikation
+Matrix ist kein einzelnes programm sondern eine Spezifikation zum austausch von nachrichten. Daher gibt es eine offizielle spezifikation mit allen endpunkten und wie sie auszusehen haben die die jeweiligen server/clients zu implementieren haben. Diese werden auch von meinen "pseudo clients" wie dem matrix auth gateway oder dem notifier eingehalten. Diese implementieren alle gegen die bestehende *Matrix Client-Server API v3* spezifikation. 
+
+Des weiteren wurde auch ein grossteil des codes in diesem Projekt gegen eine spezifikation von KI modellen implementiert. Ein beispiel hierfür wäre das dokument `TESTING.md` welches als spezifikation für die funktionsweise der Tests diente.
+![alt text](image-1.png)
+
+
+
+
+### Fehlerbehebung
+
 
 ## Reflexion
