@@ -36,12 +36,14 @@ fail() {
 # =============================================================================
 step "Step 1: Lint & Static Analysis"
 
-# --- Matrix Adapter & Backup Worker (Go) ---
+# --- Matrix Adapter, Backup Worker & ICS Proxy (Go) ---
 if command -v golangci-lint &>/dev/null; then
     (cd "$ROOT/MatrixAdapter" && golangci-lint run --config .golangci.yml ./...) \
         && ok "golangci-lint (Matrix Adapter)" || fail "golangci-lint (Matrix Adapter)"
     (cd "$ROOT/BackupWorker" && golangci-lint run --config .golangci.yml ./...) \
         && ok "golangci-lint (Backup Worker)" || fail "golangci-lint (Backup Worker)"
+    (cd "$ROOT/IcsProxy" && golangci-lint run --config .golangci.yml ./...) \
+        && ok "golangci-lint (ICS Proxy)" || fail "golangci-lint (ICS Proxy)"
 else
     echo "  golangci-lint not found — skipping Go lint (install: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest)"
 fi
@@ -70,11 +72,13 @@ fi
 # =============================================================================
 step "Step 2: Unit Tests"
 
-# --- Matrix Adapter & Backup Worker (Go) ---
+# --- Matrix Adapter, Backup Worker & ICS Proxy (Go) ---
 (cd "$ROOT/MatrixAdapter" && go test -v -race ./...) \
     && ok "Go unit tests (Matrix Adapter)" || fail "Go unit tests (Matrix Adapter)"
 (cd "$ROOT/BackupWorker" && go test -v -race ./...) \
     && ok "Go unit tests (Backup Worker)" || fail "Go unit tests (Backup Worker)"
+(cd "$ROOT/IcsProxy" && go test -v -race ./...) \
+    && ok "Go unit tests (ICS Proxy)" || fail "Go unit tests (ICS Proxy)"
 
 # --- Auth Service (Python) ---
 (cd "$ROOT/AuthService" && pip install -q -r requirements-dev.txt 2>/dev/null; \

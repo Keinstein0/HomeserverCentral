@@ -3,12 +3,13 @@ name: Build & Publish Images
 # Phase 1 of CONTINUOUS_DEPLOYMENT.md: GHCR publishing pipeline.
 #
 # Runs ONLY after the full CI workflow (lint + unit + integration tests)
-# succeeds on a push to main. Builds the four deployable images and pushes
+# succeeds on a push to main. Builds the five deployable images and pushes
 # them to GitHub Container Registry:
 #   - ghcr.io/keinstein0/homepage             (Homepage/Dockerfile.prod)
 #   - ghcr.io/keinstein0/matrix-auth-gateway  (AuthService/Dockerfile)
 #   - ghcr.io/keinstein0/matrix-adapter       (MatrixAdapter/Dockerfile)
 #   - ghcr.io/keinstein0/backup-worker        (BackupWorker/Dockerfile)
+#   - ghcr.io/keinstein0/ics-proxy            (IcsProxy/Dockerfile)
 #
 # Images are private for now; the homeserver pulls them with a
 # read-scoped PAT (docker compose pull) in Phase 2's deploy script.
@@ -120,6 +121,21 @@ jobs:
           cache-from: type=gha,scope=backup-worker
           cache-to: type=gha,scope=backup-worker,mode=max
 
+      # -------------------------------------------------------------------
+      # ICS Proxy (Go scratch image)
+      # -------------------------------------------------------------------
+      - name: Build & push ics-proxy
+        uses: docker/build-push-action@v6
+        with:
+          context: ./IcsProxy
+          file: ./IcsProxy/Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ steps.names.outputs.owner }}/ics-proxy:latest
+            ${{ env.REGISTRY }}/${{ steps.names.outputs.owner }}/ics-proxy:${{ steps.names.outputs.sha_tag }}
+          cache-from: type=gha,scope=ics-proxy
+          cache-to: type=gha,scope=ics-proxy,mode=max
+
       - name: Summary
         run: |
           echo "### Published images (commit ${{ github.event.workflow_run.head_sha }})" >> "$GITHUB_STEP_SUMMARY"
@@ -128,4 +144,5 @@ jobs:
           echo "${{ env.REGISTRY }}/${{ steps.names.outputs.owner }}/matrix-auth-gateway:latest" >> "$GITHUB_STEP_SUMMARY"
           echo "${{ env.REGISTRY }}/${{ steps.names.outputs.owner }}/matrix-adapter:latest" >> "$GITHUB_STEP_SUMMARY"
           echo "${{ env.REGISTRY }}/${{ steps.names.outputs.owner }}/backup-worker:latest" >> "$GITHUB_STEP_SUMMARY"
+          echo "${{ env.REGISTRY }}/${{ steps.names.outputs.owner }}/ics-proxy:latest" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
