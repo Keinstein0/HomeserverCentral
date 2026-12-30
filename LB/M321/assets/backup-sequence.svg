@@ -1,128 +1,115 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 720" width="1160" height="720" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 760" width="1500" height="760" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif">
   <defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    <marker id="arrow-solid" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.2 L 9.5 5 L 0 8.8 z" fill="#d4d4d4"/>
     </marker>
-    <marker id="arrow-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 1 L 10 5 L 0 9 z" fill="#7e22ce"/>
+    <marker id="arrow-dashed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.2 L 9.5 5 L 0 8.8 z" fill="#b8c0cc"/>
     </marker>
-    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
-    </marker>
-    <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 1 L 10 5 L 0 9 z" fill="#15803d"/>
-    </marker>
-    <filter id="shadow" x="-4%" y="-4%" width="108%" height="112%">
-      <feDropShadow dx="0" dy="1" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.08"/>
-    </filter>
   </defs>
 
-  <!-- Canvas background -->
-  <rect width="1160" height="720" fill="#ffffff" rx="8"/>
+  <!-- VS Code dark canvas -->
+  <rect width="1500" height="760" fill="#1e1e1e" rx="6"/>
 
-  <!-- Title -->
-  <text x="580" y="34" text-anchor="middle" font-size="19" font-weight="700" fill="#0f172a">Nächtliche Off-Box-Backup-Choreographie (NATS 2.14 + Matrix + Restic)</text>
-  <text x="580" y="54" text-anchor="middle" font-size="12" fill="#64748b">Asynchrone Ereigniskette über JetStream-Subjects (schedules.backup.&gt;, backup.&gt;, notify.&gt;)</text>
+  <!-- Subtle title matching VSC Mermaid preview -->
+  <text x="42" y="42" font-size="20" font-weight="600" fill="#e5d9c3">Nächtliche Backup-Choreographie (NATS 2.14 + Matrix + Restic)</text>
 
-  <!-- ==================== PARTICIPANT HEADER BOXES ==================== -->
-  <!-- X centers: 120, 350, 580, 810, 1040 -->
-  <g filter="url(#shadow)">
-    <rect x="28" y="74" width="184" height="50" rx="8" fill="#faf5ff" stroke="#9333ea" stroke-width="1.8"/>
-    <text x="120" y="96" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">NATS 2.14</text>
-    <text x="120" y="113" text-anchor="middle" font-size="11" fill="#7e22ce">JetStream &amp; Scheduler</text>
+  <!-- ==================== LIFELINES (behind boxes) ==================== -->
+  <!-- X centers: 135, 455, 855, 1145, 1385 -->
+  <line x1="135" y1="118" x2="135" y2="684" stroke="#3b6ea5" stroke-width="1.2"/>
+  <line x1="455" y1="118" x2="455" y2="684" stroke="#3b6ea5" stroke-width="1.2"/>
+  <line x1="855" y1="118" x2="855" y2="684" stroke="#3b6ea5" stroke-width="1.2"/>
+  <line x1="1145" y1="118" x2="1145" y2="684" stroke="#3b6ea5" stroke-width="1.2"/>
+  <line x1="1385" y1="118" x2="1385" y2="684" stroke="#3b6ea5" stroke-width="1.2"/>
+
+  <!-- ==================== TOP PARTICIPANTS ==================== -->
+  <g>
+    <rect x="40" y="72" width="190" height="46" rx="2" fill="#232830" stroke="#3b6ea5" stroke-width="1.2"/>
+    <text x="135" y="100" text-anchor="middle" font-size="13" fill="#e2e8f0">NATS 2.14 (JetStream)</text>
+
+    <rect x="370" y="72" width="170" height="46" rx="2" fill="#232830" stroke="#3b6ea5" stroke-width="1.2"/>
+    <text x="455" y="100" text-anchor="middle" font-size="13" fill="#e2e8f0">matrix-adapter</text>
+
+    <rect x="780" y="72" width="150" height="46" rx="2" fill="#232830" stroke="#3b6ea5" stroke-width="1.2"/>
+    <text x="855" y="100" text-anchor="middle" font-size="13" fill="#e2e8f0">tuwunel</text>
+
+    <rect x="1050" y="72" width="190" height="46" rx="2" fill="#232830" stroke="#3b6ea5" stroke-width="1.2"/>
+    <text x="1145" y="100" text-anchor="middle" font-size="13" fill="#e2e8f0">backup-worker (restic)</text>
+
+    <rect x="1300" y="72" width="170" height="46" rx="2" fill="#232830" stroke="#3b6ea5" stroke-width="1.2"/>
+    <text x="1385" y="100" text-anchor="middle" font-size="13" fill="#e2e8f0">Off-Box Repo (B2)</text>
   </g>
-
-  <g filter="url(#shadow)">
-    <rect x="258" y="74" width="184" height="50" rx="8" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.8"/>
-    <text x="350" y="96" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">matrix-adapter</text>
-    <text x="350" y="113" text-anchor="middle" font-size="11" fill="#1d4ed8">Go NATS ↔ Matrix</text>
-  </g>
-
-  <g filter="url(#shadow)">
-    <rect x="488" y="74" width="184" height="50" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.8"/>
-    <text x="580" y="96" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">tuwunel</text>
-    <text x="580" y="113" text-anchor="middle" font-size="11" fill="#1d4ed8">Matrix Homeserver</text>
-  </g>
-
-  <g filter="url(#shadow)">
-    <rect x="718" y="74" width="184" height="50" rx="8" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.8"/>
-    <text x="810" y="96" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">backup-worker</text>
-    <text x="810" y="113" text-anchor="middle" font-size="11" fill="#15803d">Go + restic (:ro)</text>
-  </g>
-
-  <g filter="url(#shadow)">
-    <rect x="948" y="74" width="184" height="50" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.6" stroke-dasharray="5,3"/>
-    <text x="1040" y="96" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Off-Box Repo</text>
-    <text x="1040" y="113" text-anchor="middle" font-size="11" fill="#475569">Backblaze B2 / R2 / SFTP</text>
-  </g>
-
-  <!-- ==================== LIFELINES ==================== -->
-  <line x1="120" y1="124" x2="120" y2="636" stroke="#cbd5e1" stroke-width="1.6" stroke-dasharray="6,5"/>
-  <line x1="350" y1="124" x2="350" y2="636" stroke="#cbd5e1" stroke-width="1.6" stroke-dasharray="6,5"/>
-  <line x1="580" y1="124" x2="580" y2="636" stroke="#cbd5e1" stroke-width="1.6" stroke-dasharray="6,5"/>
-  <line x1="810" y1="124" x2="810" y2="636" stroke="#cbd5e1" stroke-width="1.6" stroke-dasharray="6,5"/>
-  <line x1="1040" y1="124" x2="1040" y2="636" stroke="#cbd5e1" stroke-width="1.6" stroke-dasharray="6,5"/>
 
   <!-- ==================== STARTUP NOTE ==================== -->
-  <rect x="96" y="142" width="738" height="32" rx="6" fill="#fefce8" stroke="#eab308" stroke-width="1.2"/>
-  <text x="465" y="162" text-anchor="middle" font-size="11.5" fill="#713f12">
-    <tspan font-weight="700">Beim Start:</tspan> backup-worker registriert schedules.backup.tuwunel (0 3 * * * Europe/Zurich, Nats-Rollup: sub, ohne MaxAge)
-  </text>
+  <rect x="135" y="138" width="1010" height="32" rx="2" fill="#262b33" stroke="#475569" stroke-width="1" stroke-dasharray="3,2"/>
+  <text x="640" y="159" text-anchor="middle" font-size="12" fill="#cbd5e1">Beim Start registriert backup-worker schedules.backup.tuwunel (0 3 * * * Europe/Zurich, Nats-Rollup: sub, ohne MaxAge)</text>
 
-  <!-- ==================== SEQUENCE STEPS ==================== -->
-  <!-- Step 1: NATS -> matrix-adapter -->
-  <line x1="120" y1="206" x2="346" y2="206" stroke="#7e22ce" stroke-width="1.8" marker-end="url(#arrow-purple)"/>
-  <text x="235" y="198" text-anchor="middle" font-size="11.5" font-weight="600" fill="#6b21a8">1. Feuert backup.tuwunel.requested</text>
+  <!-- ==================== SEQUENCE MESSAGES ==================== -->
+  <!-- 1: NATS -> matrix-adapter (135 -> 455, span 320) -->
+  <text x="295" y="202" text-anchor="middle" font-size="12" fill="#d4d4d4">Feuert backup.tuwunel.requested</text>
+  <line x1="135" y1="210" x2="452" y2="210" stroke="#d4d4d4" stroke-width="1.2" marker-end="url(#arrow-solid)"/>
 
-  <!-- Step 2: matrix-adapter -> tuwunel (sync token) -->
-  <line x1="350" y1="246" x2="576" y2="246" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
-  <text x="465" y="238" text-anchor="middle" font-size="11" fill="#1e40af">2. GET /_matrix/client/v3/sync?timeout=0 (next_batch)</text>
+  <!-- 2: matrix-adapter -> tuwunel (455 -> 855, span 400) -->
+  <text x="655" y="242" text-anchor="middle" font-size="12" fill="#d4d4d4">GET /_matrix/client/v3/sync?timeout=0 (next_batch)</text>
+  <line x1="455" y1="250" x2="852" y2="250" stroke="#d4d4d4" stroke-width="1.2" marker-end="url(#arrow-solid)"/>
 
-  <!-- Step 3: matrix-adapter -> tuwunel (admin command) -->
-  <line x1="350" y1="286" x2="576" y2="286" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arrow-blue)"/>
-  <text x="465" y="278" text-anchor="middle" font-size="11" font-weight="600" fill="#1e40af">3. PUT /send/m.room.message ("!admin server backup-database")</text>
+  <!-- 3: matrix-adapter -> tuwunel (455 -> 855, span 400) -->
+  <text x="655" y="282" text-anchor="middle" font-size="12" fill="#d4d4d4">PUT /send/m.room.message ("!admin server backup-database")</text>
+  <line x1="455" y1="290" x2="852" y2="290" stroke="#d4d4d4" stroke-width="1.2" marker-end="url(#arrow-solid)"/>
 
-  <!-- Step 4: matrix-adapter -> tuwunel (long-poll) -->
-  <line x1="350" y1="326" x2="576" y2="326" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
-  <text x="465" y="318" text-anchor="middle" font-size="11" fill="#1e40af">4. Long-Poll /_matrix/client/v3/sync?since=...</text>
+  <!-- 4: matrix-adapter -> tuwunel (455 -> 855, span 400) -->
+  <text x="655" y="322" text-anchor="middle" font-size="12" fill="#d4d4d4">Long-Poll /_matrix/client/v3/sync?since=...</text>
+  <line x1="455" y1="330" x2="852" y2="330" stroke="#d4d4d4" stroke-width="1.2" marker-end="url(#arrow-solid)"/>
 
-  <!-- Step 5: tuwunel --> matrix-adapter (reply) -->
-  <line x1="580" y1="366" x2="354" y2="366" stroke="#2563eb" stroke-width="1.6" stroke-dasharray="5,3" marker-end="url(#arrow-blue)"/>
-  <text x="465" y="358" text-anchor="middle" font-size="11" fill="#1e40af">5. Antwort: "Database backup created successfully"</text>
+  <!-- 5: tuwunel --> matrix-adapter (855 -> 455, span 400) -->
+  <text x="655" y="362" text-anchor="middle" font-size="12" fill="#b8c0cc">Antwort: "Database backup created successfully"</text>
+  <line x1="855" y1="370" x2="458" y2="370" stroke="#b8c0cc" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow-dashed)"/>
 
-  <!-- Step 6: matrix-adapter -> NATS (snapshot_ready) -->
-  <line x1="350" y1="408" x2="124" y2="408" stroke="#7e22ce" stroke-width="1.8" marker-end="url(#arrow-purple)"/>
-  <text x="235" y="400" text-anchor="middle" font-size="11.5" font-weight="600" fill="#6b21a8">6. Publish backup.tuwunel.snapshot_ready</text>
+  <!-- 6: matrix-adapter -> NATS (455 -> 135, span 320) -->
+  <text x="295" y="402" text-anchor="middle" font-size="12" fill="#d4d4d4">Publish backup.tuwunel.snapshot_ready</text>
+  <line x1="455" y1="410" x2="138" y2="410" stroke="#d4d4d4" stroke-width="1.2" marker-end="url(#arrow-solid)"/>
 
-  <!-- Step 7: NATS -> backup-worker -->
-  <line x1="120" y1="448" x2="806" y2="448" stroke="#7e22ce" stroke-width="1.8" marker-end="url(#arrow-purple)"/>
-  <rect x="330" y="430" width="270" height="17" fill="#ffffff"/>
-  <text x="465" y="442" text-anchor="middle" font-size="11.5" font-weight="600" fill="#6b21a8">7. Deliver backup.tuwunel.snapshot_ready</text>
+  <!-- 7: NATS -> backup-worker (135 -> 1145, span 1010) -->
+  <rect x="495" y="428" width="290" height="18" fill="#1e1e1e"/>
+  <text x="640" y="442" text-anchor="middle" font-size="12" fill="#d4d4d4">Deliver backup.tuwunel.snapshot_ready</text>
+  <line x1="135" y1="450" x2="1142" y2="450" stroke="#d4d4d4" stroke-width="1.2" marker-end="url(#arrow-solid)"/>
 
-  <!-- Step 8: backup-worker -> Off-Box Repo -->
-  <line x1="810" y1="490" x2="1036" y2="490" stroke="#15803d" stroke-width="1.8" marker-end="url(#arrow-green)"/>
-  <text x="925" y="482" text-anchor="middle" font-size="11" font-weight="600" fill="#166534">8. restic backup + forget --prune</text>
+  <!-- 8: backup-worker -> Off-Box Repo (1145 -> 1385, span 240) -->
+  <text x="1265" y="482" text-anchor="middle" font-size="12" fill="#d4d4d4">restic backup + forget --prune</text>
+  <line x1="1145" y1="490" x2="1382" y2="490" stroke="#d4d4d4" stroke-width="1.2" marker-end="url(#arrow-solid)"/>
 
-  <!-- Step 9: Off-Box Repo --> backup-worker -->
-  <line x1="1040" y1="528" x2="814" y2="528" stroke="#15803d" stroke-width="1.6" stroke-dasharray="5,3" marker-end="url(#arrow-green)"/>
-  <text x="925" y="520" text-anchor="middle" font-size="11" fill="#166534">9. Snapshot verschlüsselt gespeichert</text>
+  <!-- 9: Off-Box Repo --> backup-worker (1385 -> 1145, span 240) -->
+  <text x="1265" y="522" text-anchor="middle" font-size="12" fill="#b8c0cc">Snapshot gespeichert</text>
+  <line x1="1385" y1="530" x2="1148" y2="530" stroke="#b8c0cc" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow-dashed)"/>
 
-  <!-- Step 10: backup-worker -> NATS (notify.backup) -->
-  <line x1="810" y1="568" x2="124" y2="568" stroke="#7e22ce" stroke-width="1.8" marker-end="url(#arrow-purple)"/>
-  <rect x="260" y="550" width="410" height="17" fill="#ffffff"/>
-  <text x="465" y="562" text-anchor="middle" font-size="11.5" font-weight="600" fill="#6b21a8">10. Publish notify.backup ("Tuwunel backup succeeded in X.Xs")</text>
+  <!-- 10: backup-worker -> NATS (1145 -> 135, span 1010) -->
+  <rect x="425" y="548" width="430" height="18" fill="#1e1e1e"/>
+  <text x="640" y="562" text-anchor="middle" font-size="12" fill="#d4d4d4">Publish notify.backup ("Tuwunel backup succeeded in X.Xs")</text>
+  <line x1="1145" y1="570" x2="138" y2="570" stroke="#d4d4d4" stroke-width="1.2" marker-end="url(#arrow-solid)"/>
 
-  <!-- Step 11: NATS -> matrix-adapter -->
-  <line x1="120" y1="604" x2="346" y2="604" stroke="#7e22ce" stroke-width="1.6" marker-end="url(#arrow-purple)"/>
-  <text x="235" y="596" text-anchor="middle" font-size="11" fill="#6b21a8">11. Deliver notify.backup</text>
+  <!-- 11: NATS -> matrix-adapter (135 -> 455, span 320) -->
+  <text x="295" y="602" text-anchor="middle" font-size="12" fill="#d4d4d4">Deliver notify.backup</text>
+  <line x1="135" y1="610" x2="452" y2="610" stroke="#d4d4d4" stroke-width="1.2" marker-end="url(#arrow-solid)"/>
 
-  <!-- Step 12: matrix-adapter -> tuwunel (DM) -->
-  <line x1="350" y1="628" x2="576" y2="628" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arrow-blue)"/>
-  <text x="465" y="620" text-anchor="middle" font-size="11" font-weight="600" fill="#1e40af">12. Matrix-DM an DEFAULT_NOTIFY_TARGET</text>
+  <!-- 12: matrix-adapter -> tuwunel (455 -> 855, span 400) -->
+  <text x="655" y="642" text-anchor="middle" font-size="12" fill="#d4d4d4">Matrix-DM an DEFAULT_NOTIFY_TARGET</text>
+  <line x1="455" y1="650" x2="852" y2="650" stroke="#d4d4d4" stroke-width="1.2" marker-end="url(#arrow-solid)"/>
 
-  <!-- ==================== FOOTER NOTE ==================== -->
-  <rect x="28" y="654" width="1104" height="44" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
-  <text x="580" y="680" text-anchor="middle" font-size="11.5" fill="#475569">
-    <tspan font-weight="700" fill="#334155">Fehlerbehandlung:</tspan> Schlägt ein Schritt fehl, publizieren matrix-adapter bzw. backup-worker eine Fehlermeldung auf notify.backup; JetStream wiederholt fehlgeschlagene Zustellungen gemäss Consumer-Backoff.
-  </text>
+  <!-- ==================== BOTTOM PARTICIPANTS ==================== -->
+  <g>
+    <rect x="40" y="684" width="190" height="46" rx="2" fill="#232830" stroke="#3b6ea5" stroke-width="1.2"/>
+    <text x="135" y="712" text-anchor="middle" font-size="13" fill="#e2e8f0">NATS 2.14 (JetStream)</text>
+
+    <rect x="370" y="684" width="170" height="46" rx="2" fill="#232830" stroke="#3b6ea5" stroke-width="1.2"/>
+    <text x="455" y="712" text-anchor="middle" font-size="13" fill="#e2e8f0">matrix-adapter</text>
+
+    <rect x="780" y="684" width="150" height="46" rx="2" fill="#232830" stroke="#3b6ea5" stroke-width="1.2"/>
+    <text x="855" y="712" text-anchor="middle" font-size="13" fill="#e2e8f0">tuwunel</text>
+
+    <rect x="1050" y="684" width="190" height="46" rx="2" fill="#232830" stroke="#3b6ea5" stroke-width="1.2"/>
+    <text x="1145" y="712" text-anchor="middle" font-size="13" fill="#e2e8f0">backup-worker (restic)</text>
+
+    <rect x="1300" y="684" width="170" height="46" rx="2" fill="#232830" stroke="#3b6ea5" stroke-width="1.2"/>
+    <text x="1385" y="712" text-anchor="middle" font-size="13" fill="#e2e8f0">Off-Box Repo (B2)</text>
+  </g>
 </svg>
