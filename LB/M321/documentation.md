@@ -146,35 +146,12 @@ In einem verteilten system muss man Authentifikation (Wer greifft zu?) und Autho
 ### Backup Workflow mit NATS
 In projekt verwende ich hauptsächlich Synchrone Schnittstellen wie HTTP für sofortige, synchrone antworten auf anfragen. Einige Prozesse, die jedoch nicht mit priorität "Sofort" laufen müssen (wie beispielsweise der Backupzyklus meiner Services) laufen über nats. Hierbei läuft der Backupprozess wie folgt ab:
 
-*todo for agent: remove this message and update the graph to the newest one from architecture.md*
+![Sequenzdiagramm der nächtlichen Backup-Choreographie über NATS JetStream](assets/backup-sequence.svg)
 
-```mermaid
-sequenceDiagram
-    participant NATS as NATS 2.14 (JetStream)
-    participant Adapter as matrix-adapter
-    participant Tuwunel as tuwunel
-    participant Worker as backup-worker (restic)
-    participant Remote as Off-Box Repo (R2 / B2 / SFTP)
-
-    Note over Worker,NATS: On startup, backup-worker registers schedules.backup.tuwunel (0 3 * * * Europe/Zurich)
-    NATS->>Adapter: Fires backup.tuwunel.requested
-    Adapter->>Tuwunel: GET /_matrix/client/v3/sync?timeout=0 (capture next_batch)
-    Adapter->>Tuwunel: PUT /send/m.room.message ("!admin server backup-database")
-    Adapter->>Tuwunel: Long-poll /_matrix/client/v3/sync?since=...
-    Tuwunel-->>Adapter: Reply: "Database backup created successfully"
-    Adapter->>NATS: Publish backup.tuwunel.snapshot_ready
-    NATS->>Worker: Deliver backup.tuwunel.snapshot_ready
-    Worker->>Remote: restic backup (:ro db backup + media) & forget --keep-daily 7 --prune
-    Remote-->>Worker: Snapshot saved & pruned
-    Worker->>NATS: Publish notify.backup ("Tuwunel backup succeeded in X.Xs")
-    NATS->>Adapter: Deliver notify.backup
-    Adapter->>Tuwunel: Send Matrix DM to DEFAULT_NOTIFY_TARGET
-```
-
-*(If any step fails, `matrix-adapter` or `backup-worker` publishes a failure message to `notify.backup`, and JetStream retries delivery according to consumer backoff.)*
+*(Schlägt ein Schritt fehl, publizieren `matrix-adapter` oder `backup-worker` eine Fehlermeldung auf `notify.backup`, und JetStream wiederholt die Zustellung gemäss Consumer-Backoff.)*
 
 Da das senden einer bestätigungsnachricht sowie das Durchführen eines backups hintergrundaufgaben sind, laufen diese über Nats. Dass dies Funktioniert sieht man in meinem Persöhnlichen chat mit dem Bot:
-![alt text](image.png)
+![Matrix-DM-Verlauf mit ops-bot: Initiale Fehler-Retries und erfolgreiche tägliche Backups](assets/matrix-backup-dm.png)
 
 ### AuthN + AuthZ mit Caddy
 In meiner Architektur validiert ein dedizierter service nutzer mit der nutzerdatenbank der Matrix Chatapp. Für AuthN wird des nutzers identität gegenüber matrix authentifiziert und anhand eines gruppenchats, welcher einen service representiert, wird dann AuthZ für einen service geregelt. In caddy sieht so also ein gesicherter block aus.
@@ -372,25 +349,25 @@ Matrix ist kein einzelnes programm sondern eine Spezifikation zum austausch von 
 
 
 Des weiteren wurde auch ein grossteil des codes in diesem Projekt gegen eine spezifikation von KI modellen implementiert. Ein beispiel hierfür wäre das dokument `TESTING.md` welches als spezifikation für die funktionsweise der Tests diente.
-![alt text](image-1.png)
+![Git-Verlauf der Spec-Driven-Implementierung anhand von TESTING.md](assets/git-testing-spec.png)
 
 ### Fehlerbehebung
 Die fehlerbehebung in diesem projekt war auch sehr *interessant*, denn zwar hatte ich bereits vom vorherigen modul die automatisierte CI/CD die mir nach wie vor meinen code überprüft (was mich bereits auch mehrfach rettete):
-![alt text](image-2.png)
+![GitHub-Actions-CI-Durchläufe mit erkannten Fehlern und anschliessenden Fixes](assets/github-actions-ci.png)
 
 Aber hatte ich nach wie vor einige probleme die ich nicht hätte voraussehen können mit einfachen unit tests. Beispielsweise lernte ich soeben, als ich nach weihnachten dieses dokument schrieben wollte, dass nach nur schon 7 täglichen backups mein prozess scheinbar gecrasht war oder ähnlich.
-![alt text](image-3.png)
+![Matrix-Chat mit ops-bot: Ausfall der Backups zwischen dem 24. und 30. Dezember sowie erfolgreicher Lauf nach dem Fix](assets/matrix-backup-gap.png)
 *referenzpunkt: heute, an dem tag an dem ich hier schreibe, ist der 30. dezember, wie man sieht läuft es seit dem fix gestern wieder*
 
 Als ich jedoch auf prometheus den status des containers checkte sah es so aus als wäre dieser nach wie vor online.
-![alt text](image-4.png)
+![Prometheus-Graph: backup-worker durchgehend online (up = 1) trotz ausgebliebener Backups](assets/prometheus-backup-worker-up.png)
 
 Was könnte hier nur passiert sein? Da ich keine error nachricht bekommen hatte und auch dieser service lief konnte ich den fehler auf NATS einschliessen. Also validierte ich ob es das geschedulte event noch gab mit dem query `jetstream_stream_total_messages{stream_name="BACKUPS"}`, welches alle 24h die backupchoreographie ausführen sollte und:
 
-![alt text](image-5.png)
+![Prometheus-Abfrage ohne Daten für das abgelaufene NATS-Schedule-Event](assets/prometheus-empty-query.png)
 
 Wie sich herausstellte war eine konfiguration dafür verantwortlich, die events maximal 7 Tage zu leben gab, was das wiederholte event nach 7 tagen getimeoutet hatte. 
-![alt text](image-7.png)
+![Git-Commit des 7-Tage-Backup-Bugfixes mit allen angepassten Dateien](assets/git-backup-bugfix.png)
 
 ## Reflexion
 Zum schluss fand ich es sehr spannend auf einem grösseren projekt mit einigem authentischen Spec Drift arbeiten zu können für dieses modul. So tauschte ich nämlich die veraltete status API mit prometheus aus was direkt 5 dokumentationen varaltete. Ich fand es auch angenehm dass ich diese dokumentationen schliesslich mit hilfe eines KI agenten dann updaten konnte statt diese manuell updaten zu müssen. 
