@@ -397,4 +397,11 @@ Zum schluss fand ich es sehr spannend auf einem grösseren projekt mit einigem a
 
 Leider dufte ich, wie bereits im Fehlerbehebungsteil beschrieben, dann auch herausfinden dass die automatisierten tests doch nicht immer alles aufhalten. Realistisch wäre es nicht dies bereits in der CI zu fangen, jedoch wäre es hier ganz klar nützlich alerts zu bekommen falls es ein solches problem gibt. Anderweitig verzichtete ich nämlich bewusst auf alerts mit dem hintergedanken, dass das hauptproblem bei der Verfügbarkeit meines servers bisher war, dass dieser ausgesteckt wurde was auch den prozess der mir eine nachricht hätte senden sollen heruntergenommen hätte. 
 
-# Allgemeine Reflextion
+# Allgemeine Reflexion
+Am schluss fand ich die arbeit am projekt relativ erfolgreich. Es half sicher auch dass ich bereits ein projekt hatte auf dem ich aufbauen konnte. Trotzdem, oder vielleicht genau desswegen, hatte ich jedoch einige probleme damit einen passenden inhalt zu finden der sich für dieses modul eignete. Erst mit der backup idee konnte ich richtig loslegen.
+
+Auch lief der generelle umgang mit KI in diesem modul ein gutes stück lockerer. Der wechsel von selbstgebastelten cherry studio mit schwächeren modellen mit GLM 5.2 zu gemini machte den ganzen workflow recht viel einfacher. Ich konnte auch mit spec driven development experimentieren was mir eine saubere balance zwischen funktionsverständniss und effizienz gab. 
+
+Um ehrlich zu sein wäre es gut möglich gewesen den homeserver als einen monolithen aufzubauen und vielleicht sogar besser denn ich hätte so den footprint von mehreren runtimes drastisch kürzen können. Trotzdem finde ich die entscheidung microservices zu verwenden immer noch sinnvoll denn so kann ich modular komponenten hinzufügen und entfernen.
+
+In der nahen zukunft werde ich meinen homeserver mit einem 2. Raspberry Pi erweitern und da ist es mit microservices sehr viel einfacher die prozesse auf 2 hosts aufzuteilen als bei einem monolithen. Zudem habe ich auch gelernt, dass ich evtl. doch externe alerts brauche. Evtl nicht für server downtime sondern für ebensolche probleme wie fehlende backups. 
