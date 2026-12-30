@@ -99,6 +99,19 @@ Unit tests run isolated from the network, with zero external dependencies, execu
   golangci-lint run --config .golangci.yml ./...
   ```
 
+### 2.5 ICS Proxy (Go)
+- **Scope**:
+  - `internal/config`: Environment variable validation (`TRELLO_ICS_URL`, `SCHULNETZ_ICS_URL`, `TZ`, `PORT`, `CACHE_TTL`, `UPSTREAM_TIMEOUT`).
+  - `internal/cache`: Thread-safe TTL hits/expiry, concurrent fetch coalescing, caller-cancel isolation, stale-on-error fallback, cold-cache failure propagation, and bounded HTTP fetcher.
+  - `internal/ical`: Trello UTC/`TZID`/floating-to-all-day conversion (CET/CEST midnight crossing, `DURATION` stripping), Schulnetz Centerboard UID classification (lessons vs. `P_*`/`T_*`/`T_frn_*`), today-only lesson filtering, secret `URL:` header stripping, and round-trip RFC 5545 validity.
+  - `cmd/icsproxy`: HTTP handlers, cold `502` vs. stale `200` behavior, URL redaction in error logs, `-healthcheck` probe, and Prometheus `/metrics` exposition (`ics_proxy_*` + Go/process metrics).
+- **Execution Command**:
+  ```bash
+  cd IcsProxy
+  go test -v -race ./...
+  golangci-lint run --config .golangci.yml ./...
+  ```
+
 ---
 
 ## 3. Integration Testing Scenarios (Phase 2)
@@ -122,7 +135,7 @@ Integration tests spin up the containerized stack using `docker compose --profil
 | **INT-PRM-01** | `test_prometheus.py` | Prometheus | Service Self-Health | Probe `GET http://prometheus:9090/-/healthy`. | HTTP 200 OK; Prometheus reports healthy. |
 | **INT-PRM-02** | `test_prometheus.py` | Prometheus | Service Readiness | Probe `GET http://prometheus:9090/-/ready`. | HTTP 200 OK; Prometheus reports ready. |
 | **INT-PRM-03** | `test_prometheus.py` | Prometheus | Query API | Query `GET /api/v1/query?query=up` on Prometheus. | HTTP 200 OK; `"status": "success"` with non-empty `result`. |
-| **INT-PRM-04** | `test_prometheus.py` | Prometheus | Targets API | Query `GET /api/v1/targets` on Prometheus. | HTTP 200 OK; all 8 jobs (`prometheus`, `matrix-auth-gateway`, `homepage`, `caddy`, `tuwunel`, `backup-worker`, `matrix-adapter`, `nats`) registered in `activeTargets`. |
+| **INT-PRM-04** | `test_prometheus.py` | Prometheus | Targets API | Query `GET /api/v1/targets` on Prometheus. | HTTP 200 OK; all 9 jobs (`prometheus`, `matrix-auth-gateway`, `homepage`, `caddy`, `tuwunel`, `backup-worker`, `matrix-adapter`, `nats`, `ics-proxy`) registered in `activeTargets`. |
 | **INT-PRM-05** | `test_prometheus.py` | Prometheus | Protected Prometheus Access | Access Prometheus via Caddy protected route (`/api/status/-/healthy`) without and with a valid `status-viewers` cookie. | HTTP 302 Redirect to `/login.html` without cookie; HTTP 200 OK with valid session cookie. |
 | **INT-PRM-06** | `test_prometheus.py` | Prometheus / Auth Gateway | Tuwunel Health Probe | Verify `tuwunel-mock` returns `404` on `/metrics` (matching real Tuwunel), probe `/metrics/tuwunel` directly and through Caddy `:9100`, toggle `tuwunel-mock` failure mode, and recover. | Exports `tuwunel_up 1` when healthy, flips to `tuwunel_up 0` under failure, and returns to `tuwunel_up 1` after recovery. |
 | **INT-NAT-01** | `test_nats.py` | NATS | Broker Self-Health | Probe `GET http://nats:8222/healthz`. | HTTP 200 OK with `{"status": "ok"}`. |
@@ -133,9 +146,13 @@ Integration tests spin up the containerized stack using `docker compose --profil
 | **INT-ADP-02** | `test_matrix_adapter.py` | Matrix Adapter | Tuwunel Backup Trigger | Subscribe to `backup.tuwunel.snapshot_ready`, publish `backup.tuwunel.requested` on NATS. | MatrixAdapter posts `!admin server backup-database` in `!admins:keinstein0.ch`, reads Tuwunel's `/sync` reply, and emits `backup.tuwunel.snapshot_ready`. |
 | **INT-BKP-01** | `test_backup_worker.py` | Backup Worker | Health, Metrics & Schedule | Probe `/healthz`, `/metrics` (direct and via `caddy:9100/metrics/backup`), and NATS `/jsz?streams=true`. | HTTP 200 with `backup_last_status` + Go/process metrics; JetStream `BACKUPS` stream exists with `allow_msg_schedules: true` and registered schedule message. |
 | **INT-BKP-02** | `test_backup_worker.py` | Backup Worker + Matrix Adapter | End-to-End Backup Pipeline | Publish `backup.tuwunel.requested` on NATS; wait for restic run and completion DM. | Full choreography succeeds: Tuwunel admin backup -> `snapshot_ready` -> real `restic` init/backup/prune -> `backup_last_status{job="tuwunel"} 1` -> Matrix completion DM delivered to `tuwunel-mock`. |
+| **INT-ICS-01** | `test_ics_proxy.py` | ICS Proxy | Health & Internal Metrics | Probe `http://ics-proxy:8080/health`, `http://ics-proxy:8080/metrics`, and `http://caddy:9100/metrics/ics-proxy`. | HTTP 200 `ok`; metrics expose `ics_proxy_*`, `go_goroutines`, and `process_resident_memory_bytes`. |
+| **INT-ICS-02** | `test_ics_proxy.py` | ICS Proxy / Caddy | Basic Auth & Surface Isolation | Request `calendar.keinstein0.ch` without credentials, with wrong password, and for internal paths (`/health`, `/metrics`, `/`) with valid credentials. | `401` with `WWW-Authenticate: Basic` when unauthenticated/wrong password; `404` for non-`.ics` paths. |
+| **INT-ICS-03** | `test_ics_proxy.py` | ICS Proxy / Caddy | Trello All-Day Conversion | Authenticated `GET http://calendar.keinstein0.ch/trello.ics`. | HTTP 200 `text/calendar`; midnight UTC crossing lands on correct `Europe/Zurich` `VALUE=DATE`; `DURATION` stripped. |
+| **INT-ICS-04** | `test_ics_proxy.py` | ICS Proxy / Caddy | Schulnetz Filtering & Cache | Authenticated `GET /schulnetz-lessons.ics` and `/schulnetz-events.ics` on `calendar.keinstein0.ch`, then inspect `caddy:9100/metrics/ics-proxy`. | Today's lessons only on lessons feed; exams/events/vacations on events feed; secret `URL:` stripped; second call hits cache (`state="fresh"`). |
 | **INT-HOM-01** | `test_homepage.py` | Homepage | Static Build Delivery | Caddy serves static production build of Homepage from the `homepage` nginx container. | HTTP 200 OK for `/`, `/auth-assets/style.css`, and `/auth-assets/loginForm.js` with correct MIME types. |
 | **INT-CMP-01** | `test_compose.py` | Docker Compose | Compose Config Validation | Run `docker compose config` and `docker compose --profile test config`. | Configuration validates with exit code 0; volume/network references resolve cleanly. |
-| **INT-CMP-02** | `test_compose.py` | Docker Compose | Healthcheck Cascading | Poll `docker compose ps` until all healthchecked containers report healthy (`matrix-auth-gateway`, `prometheus`, `caddy`, `nats`, `matrix-adapter`, `backup-worker`) and `tuwunel-mock` is up. | All services transition to `healthy` state without restarting or crashing. |
+| **INT-CMP-02** | `test_compose.py` | Docker Compose | Healthcheck Cascading | Poll `docker compose ps` until all healthchecked containers report healthy (`matrix-auth-gateway`, `prometheus`, `caddy`, `nats`, `matrix-adapter`, `backup-worker`, `ics-proxy`) and `tuwunel-mock` is up. | All services transition to `healthy` state without restarting or crashing. |
 
 ---
 
@@ -143,11 +160,11 @@ Integration tests spin up the containerized stack using `docker compose --profil
 
 ### Automated CI Pipeline Sequence
 1. **Lint & Static Analysis**:
-   - `golangci-lint` (Matrix Adapter, Backup Worker)
+   - `golangci-lint` (Matrix Adapter, Backup Worker, ICS Proxy)
    - `flake8` / `black --check` (Auth Service)
    - `svelte-check` (Homepage)
 2. **Run Unit Tests**:
-   - Go unit tests with `-race` (`MatrixAdapter`, `BackupWorker`)
+   - Go unit tests with `-race` (`MatrixAdapter`, `BackupWorker`, `IcsProxy`)
    - Python unit tests (`pytest` in `AuthService`)
    - SvelteKit build + Vitest (`Homepage`)
 3. **Build & Spin Up Test Containers**:
@@ -155,9 +172,9 @@ Integration tests spin up the containerized stack using `docker compose --profil
    docker compose --profile test --env-file .env.test up -d --build
    ```
 4. **Wait for Healthchecks**:
-   `tests/integration/conftest.py` waits until `tuwunel-mock`, `matrix-auth-gateway`, `prometheus`, `nats`, `nats-exporter`, `matrix-adapter`, `backup-worker`, and `caddy` are all reachable.
+   `tests/integration/conftest.py` waits until `tuwunel-mock`, `matrix-auth-gateway`, `prometheus`, `nats`, `nats-exporter`, `matrix-adapter`, `backup-worker`, `ics-proxy`, and `caddy` are all reachable.
 5. **Run Integration Suite**:
-   Execute the in-network `test-runner` container asserting `INT-CAD-*`, `INT-AUT-*`, `INT-PRM-*`, `INT-NAT-*`, `INT-ADP-*`, `INT-BKP-*`, `INT-HOM-01`, and `INT-CMP-*`.
+   Execute the in-network `test-runner` container asserting `INT-CAD-*`, `INT-AUT-*`, `INT-PRM-*`, `INT-NAT-*`, `INT-ADP-*`, `INT-BKP-*`, `INT-ICS-*`, `INT-HOM-01`, and `INT-CMP-*`.
 6. **Teardown**:
    ```bash
    docker compose --profile test --env-file .env.test down -v

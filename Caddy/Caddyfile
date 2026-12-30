@@ -129,6 +129,35 @@
 }
 
 # -------------------------------------------------------------
+# Calendar Subdomain (ICS Proxy)
+# -------------------------------------------------------------
+# Apple Calendar and GNOME Calendar cannot complete interactive Matrix
+# cookie login, so this subdomain uses HTTP Basic Auth over TLS 1.3 and
+# allowlists ONLY the three .ics feed routes (/health and /metrics stay
+# strictly internal).
+{$CALENDAR_SITE:calendar.keinstein0.ch} {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+
+	basic_auth {
+		{$CALENDAR_BASIC_AUTH_USER} {$CALENDAR_BASIC_AUTH_HASH}
+	}
+
+	@ics_feeds path /trello.ics /schulnetz-lessons.ics /schulnetz-events.ics
+	handle @ics_feeds {
+		reverse_proxy ics-proxy:8080
+	}
+
+	handle {
+		respond "Not Found" 404
+	}
+}
+
+
+# -------------------------------------------------------------
 # WWW Domain
 # -------------------------------------------------------------
 
@@ -221,6 +250,11 @@ http://:9100 {
 	handle /metrics/nats {
 		rewrite * /metrics
 		reverse_proxy nats-exporter:7777
+	}
+
+	handle /metrics/ics-proxy {
+		rewrite * /metrics
+		reverse_proxy ics-proxy:8080
 	}
 
 	handle {

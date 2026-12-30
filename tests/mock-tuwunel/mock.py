@@ -52,8 +52,13 @@ Scenarios enabled:
 import json
 import logging
 import os
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse, unquote
+try:
+    from zoneinfo import ZoneInfo
+except ImportError:  # pragma: no cover
+    ZoneInfo = None
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("mock-tuwunel")
@@ -121,6 +126,8 @@ REQUEST_COUNTS = {
     "directory": 0,
     "joined_members": 0,
     "power_levels": 0,
+    "ics_trello": 0,
+    "ics_schulnetz": 0,
 }
 _state_lock = threading.Lock()
 
@@ -147,6 +154,136 @@ def send_json(handler, status, payload):
 
 def send_error_json(handler, status, errcode, error):
     send_json(handler, status, {"errcode": errcode, "error": error})
+
+
+def send_ics(handler, payload):
+    body = payload.encode("utf-8")
+    handler.send_response(200)
+    handler.send_header("Content-Type", "text/calendar; charset=utf-8")
+    handler.send_header("Content-Length", str(len(body)))
+    handler.end_headers()
+    handler.wfile.write(body)
+
+
+def _zurich_today():
+    if ZoneInfo is not None:
+        try:
+            return datetime.now(ZoneInfo("Europe/Zurich")).date()
+        except Exception:
+            pass
+    return datetime.now(timezone(timedelta(hours=1))).date()
+
+
+def build_mock_trello_ics():
+    return (
+        "BEGIN:VCALENDAR\r\n"
+        "VERSION:2.0\r\n"
+        "PRODID:-//Mock//Trello//EN\r\n"
+        "X-WR-CALNAME:Mock Trello\r\n"
+        "BEGIN:VEVENT\r\n"
+        "UID:mock-trello-midnight@trello.com\r\n"
+        "DTSTAMP:20261230T120000Z\r\n"
+        "DTSTART:20270105T233000Z\r\n"
+        "DURATION:PT1H\r\n"
+        "SUMMARY:Midnight Crossing Task [ToDo]\r\n"
+        "DESCRIPTION:Card URL: https://trello.com/c/mock1\r\n"
+        "END:VEVENT\r\n"
+        "BEGIN:VEVENT\r\n"
+        "UID:mock-trello-midday@trello.com\r\n"
+        "DTSTAMP:20261230T120000Z\r\n"
+        "DTSTART:20270108T110000Z\r\n"
+        "DURATION:PT1H\r\n"
+        "SUMMARY:Midday Homework [ToDo]\r\n"
+        "DESCRIPTION:Card URL: https://trello.com/c/mock2\r\n"
+        "END:VEVENT\r\n"
+        "END:VCALENDAR\r\n"
+    )
+
+
+def build_mock_schulnetz_ics():
+    today = _zurich_today()
+    tomorrow = today + timedelta(days=1)
+    t_ymd = today.strftime("%Y%m%d")
+    tm_ymd = tomorrow.strftime("%Y%m%d")
+
+    return (
+        "BEGIN:VCALENDAR\r\n"
+        "VERSION:2.0\r\n"
+        "METHOD:PUBLISH\r\n"
+        "PRODID:-//Centerboard Wochenkalender//DE\r\n"
+        "X-WR-CALNAME:mock-school\r\n"
+        "URL:https://schulnetz.example/cindex.php?longurl=MOCK_SECRET_TOKEN&nocache=1\r\n"
+        "BEGIN:VTIMEZONE\r\n"
+        "TZID:Europe/Zurich\r\n"
+        "BEGIN:STANDARD\r\n"
+        "TZOFFSETFROM:+0200\r\n"
+        "TZOFFSETTO:+0100\r\n"
+        "TZNAME:CET\r\n"
+        "DTSTART:19961027T030000\r\n"
+        "END:STANDARD\r\n"
+        "END:VTIMEZONE\r\n"
+        # Regular lesson today
+        "BEGIN:VEVENT\r\n"
+        f"UID:{t_ymd}et42253et07:30et08:15etB415@centerboard.ch\r\n"
+        "DTSTAMP:20261230T120000Z\r\n"
+        f"DTSTART;TZID=Europe/Zurich:{t_ymd}T073000\r\n"
+        f"DTEND;TZID=Europe/Zurich:{t_ymd}T081500\r\n"
+        "LOCATION:B415\r\n"
+        "SUMMARY:INF_TODAY_LESSON\r\n"
+        "DESCRIPTION:\r\n"
+        "PRIORITY:1\r\n"
+        "CLASS:PUBLIC\r\n"
+        "END:VEVENT\r\n"
+        # Regular lesson tomorrow (excluded from /schulnetz-lessons.ics)
+        "BEGIN:VEVENT\r\n"
+        f"UID:{tm_ymd}et42241et08:20et09:05et211@centerboard.ch\r\n"
+        "DTSTAMP:20261230T120000Z\r\n"
+        f"DTSTART;TZID=Europe/Zurich:{tm_ymd}T082000\r\n"
+        f"DTEND;TZID=Europe/Zurich:{tm_ymd}T090500\r\n"
+        "LOCATION:211\r\n"
+        "SUMMARY:MAT_TOMORROW_LESSON\r\n"
+        "DESCRIPTION:\r\n"
+        "PRIORITY:1\r\n"
+        "CLASS:PUBLIC\r\n"
+        "END:VEVENT\r\n"
+        # Timed exam today (goes to /schulnetz-events.ics, NOT lessons)
+        "BEGIN:VEVENT\r\n"
+        f"UID:{t_ymd}etP_64202et11:25et12:10etPruefung@centerboard.ch\r\n"
+        "DTSTAMP:20261230T120000Z\r\n"
+        f"DTSTART;TZID=Europe/Zurich:{t_ymd}T112500\r\n"
+        f"DTEND;TZID=Europe/Zurich:{t_ymd}T121000\r\n"
+        "LOCATION:\r\n"
+        "SUMMARY:FRA_MOCK_EXAM\r\n"
+        "DESCRIPTION:\r\n"
+        "PRIORITY:1\r\n"
+        "CLASS:PUBLIC\r\n"
+        "END:VEVENT\r\n"
+        # Special event (T_)
+        "BEGIN:VEVENT\r\n"
+        "UID:20270217etT_22394et18:00:00et21:00:00etTermin@centerboard.ch\r\n"
+        "DTSTAMP:20261230T120000Z\r\n"
+        "DTSTART;TZID=Europe/Zurich:20270217T180000\r\n"
+        "DTEND;TZID=Europe/Zurich:20270217T210000\r\n"
+        "LOCATION:\r\n"
+        "SUMMARY:MOCK_SPECIAL_EVENT\r\n"
+        "DESCRIPTION:\r\n"
+        "PRIORITY:1\r\n"
+        "CLASS:PUBLIC\r\n"
+        "END:VEVENT\r\n"
+        # Vacation (T_frn_)
+        "BEGIN:VEVENT\r\n"
+        "UID:20261221etT_frn_48etetetTermin@centerboard.ch\r\n"
+        "DTSTAMP:20261230T120000Z\r\n"
+        "DTSTART;VALUE=DATE:20261221\r\n"
+        "DURATION:P12D\r\n"
+        "LOCATION:\r\n"
+        "SUMMARY:MOCK_WINTER_VACATION\r\n"
+        "DESCRIPTION:\r\n"
+        "PRIORITY:1\r\n"
+        "CLASS:PUBLIC\r\n"
+        "END:VEVENT\r\n"
+        "END:VCALENDAR\r\n"
+    )
 
 
 # --------------------------------------------------------------------------
@@ -233,6 +370,26 @@ class MockHandler(BaseHTTPRequestHandler):
                 send_error_json(self, 500, "M_UNKNOWN", "Simulated downstream failure")
                 return
             send_json(self, 200, {"versions": ["v1.0", "v1.1"]})
+            return
+
+        # --- Mock iCal feeds for IcsProxy integration tests ------------
+        if path == "/__mock_ics/trello.ics":
+            with _state_lock:
+                REQUEST_COUNTS["ics_trello"] += 1
+                fail = FAILURE_MODE
+            if fail:
+                send_error_json(self, 500, "M_UNKNOWN", "Simulated Trello ICS failure")
+                return
+            send_ics(self, build_mock_trello_ics())
+            return
+        if path == "/__mock_ics/schulnetz.ics":
+            with _state_lock:
+                REQUEST_COUNTS["ics_schulnetz"] += 1
+                fail = FAILURE_MODE
+            if fail:
+                send_error_json(self, 500, "M_UNKNOWN", "Simulated Schulnetz ICS failure")
+                return
+            send_ics(self, build_mock_schulnetz_ics())
             return
 
         # --- Self reachability probe -----------------------------------

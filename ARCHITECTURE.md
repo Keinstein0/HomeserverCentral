@@ -24,6 +24,7 @@ flowchart LR
         HomepageExp["homepage-exporter :9113 (/metrics)"]
         AuthGW["matrix-auth-gateway :5000 (Flask)"]
         BackupWorker["backup-worker :5003 (Go + restic)"]
+        IcsProxy["ics-proxy :8080 (Go scratch)"]
         NatsExp["nats-exporter :7777 (/metrics)"]
     end
 
@@ -41,6 +42,7 @@ flowchart LR
     Caddy -->|"www.keinstein0.ch, /login.html, /auth-assets/*"| Homepage
     Caddy -->|"forward_auth /verify, /login, /logout"| AuthGW
     Caddy -->|"status.keinstein0.ch, /api/status/* (gated)"| Prometheus
+    Caddy -->|"calendar.keinstein0.ch (Basic Auth)"| IcsProxy
     Caddy -->|"POST /webhook/deploy"| HostWebhook
 
     AuthGW -->|"Matrix login, room checks, /versions probe"| Tuwunel
@@ -53,6 +55,7 @@ flowchart LR
     Caddy -.->|"/metrics/backup"| BackupWorker
     Caddy -.->|"/metrics/matrix-adapter"| MatrixAdapter
     Caddy -.->|"/metrics/nats"| NatsExp
+    Caddy -.->|"/metrics/ics-proxy"| IcsProxy
 
     BackupWorker <-->|"JetStream :4222 (schedules, backup.>, notify.>)"| NATS
     MatrixAdapter <-->|"JetStream :4222 (notify.>, backup.>)"| NATS
@@ -135,7 +138,7 @@ sequenceDiagram
 | Network | Driver / Flags | Attached Containers (Prod) | Purpose & Containment Rule |
 |---|---|---|---|
 | `proxy-net` | external bridge | `caddy`, `tuwunel`, `matrix-auth-gateway`, `matrix-adapter` | Shared bridge with the external `tuwunel` compose project. Neither `prometheus` nor `nats` attaches here. |
-| `homeserver_internal` | bridge | `caddy`, `homepage`, `homepage-exporter`, `matrix-auth-gateway`, `backup-worker`, `nats-exporter` | App-tier internal network. Provides outbound egress for `backup-worker` uploads and lets Caddy `:9100` scrape metrics. |
+| `homeserver_internal` | bridge | `caddy`, `homepage`, `homepage-exporter`, `matrix-auth-gateway`, `backup-worker`, `ics-proxy`, `nats-exporter` | App-tier internal network. Provides outbound egress for `backup-worker` uploads and `ics-proxy` feed fetches, and lets Caddy `:9100` scrape metrics. |
 | `prometheus_metrics` | bridge, **`internal: true`** | `caddy`, `prometheus` | Strict containment: **only Caddy** can reach `prometheus:9090`. No app container can query Prometheus, and Prometheus has no outbound internet egress. |
 | `nats_internal` | bridge, **`internal: true`** | `nats`, `nats-exporter`, `matrix-adapter`, `backup-worker` | Strict message-bus containment: `caddy`, `homepage`, `tuwunel`, and `prometheus` cannot connect to NATS, and NATS has no internet egress. |
 
@@ -163,6 +166,7 @@ sequenceDiagram
 | `matrix.keinstein0.ch` | `/*` | Matrix API | Reverse proxy → `tuwunel:8008` |
 | `status.keinstein0.ch` | `/login`, `/logout`, `/login.html`, `/auth-assets/*` | Public | Auth routes (`matrix-auth-gateway:5000` / `homepage:80`) |
 | `status.keinstein0.ch` | `/*` | `matrix_gate "status-viewers"` | Reverse proxy → `prometheus:9090` |
+| `calendar.keinstein0.ch` | `/trello.ics`, `/schulnetz-lessons.ics`, `/schulnetz-events.ics` | HTTP Basic Auth (`bcrypt`) | Reverse proxy → `ics-proxy:8080` (all other paths return `404`) |
 | `www.keinstein0.ch` | `POST /webhook/deploy*` | HMAC-SHA256 (host) | Rewrites to `/hooks/deploy-homeserver` → `host.docker.internal:9000` |
 | `www.keinstein0.ch` | `/login`, `/logout`, `/login.html`, `/auth-assets/*` | Public | Auth routes (`matrix-auth-gateway:5000` / `homepage:80`) |
 | `www.keinstein0.ch` | `/api/status/*` | `matrix_gate "status-viewers"` | Strips `/api/status` → `prometheus:9090` |
@@ -174,6 +178,7 @@ sequenceDiagram
 | `http://:9100` *(internal)* | `/metrics/backup` | Internal | Rewrites to `/metrics` → `backup-worker:5003` |
 | `http://:9100` *(internal)* | `/metrics/matrix-adapter` | Internal | Rewrites to `/metrics` → `matrix-adapter:5002` |
 | `http://:9100` *(internal)* | `/metrics/nats` | Internal | Rewrites to `/metrics` → `nats-exporter:7777` |
+| `http://:9100` *(internal)* | `/metrics/ics-proxy` | Internal | Rewrites to `/metrics` → `ics-proxy:8080` |
 
 ---
 
@@ -293,7 +298,25 @@ sequenceDiagram
 
 ---
 
-### 4.8 External & Test-Only Components
+### 4.8 ICS Proxy (`ics-proxy`)
+* **Image / Stack:** `ghcr.io/keinstein0/ics-proxy:latest` — Go 1.27 static binary (`CGO_ENABLED=0`), `golang-ical`, `prometheus/client_golang`, `FROM scratch` ([`IcsProxy/`](./IcsProxy/), [`IcsProxy/SPEC.md`](./IcsProxy/SPEC.md))
+* **Networks:** `homeserver_internal`
+* **Ports:** `:8080` (internal only; `.ics` routes exposed publicly via Caddy `calendar.keinstein0.ch` with HTTP Basic Auth)
+* **Responsibilities:** Fetches upstream Trello and Schulnetz `.ics` feeds with a thread-safe in-memory TTL cache (concurrent request coalescing + stale-on-error fallback), strips upstream secret `URL:` headers and Trello `DURATION:` fields, converts Trello cards to all-day `VALUE=DATE` events in `TZ`, and splits Schulnetz into today's regular lessons vs. full-timeline exams/events/vacations.
+
+| Interface | Endpoint | Purpose |
+|---|---|---|
+| HTTP `:8080` | `GET /trello.ics` | All Trello cards converted to single-day all-day events in `TZ` (`X-WR-CALNAME: Trello`) |
+| HTTP `:8080` | `GET /schulnetz-lessons.ics` | Regular Schulnetz timetable lessons occurring today in `TZ` (`X-WR-CALNAME: Schulnetz (Today)`) |
+| HTTP `:8080` | `GET /schulnetz-events.ics` | All Schulnetz exams (`P_*`), events (`T_*`), and vacations (`T_frn_*`) (`X-WR-CALNAME: Schulnetz (Events)`) |
+| HTTP `:8080` *(internal)* | `GET /health`, `GET /healthz` | Container healthcheck (`200 ok`, probed by `/icsproxy -healthcheck`) |
+| HTTP `:8080` *(internal)* | `GET /metrics` | Exports `ics_proxy_*` HTTP/cache/upstream/event metrics + standard Go/process collectors |
+
+* **Key Env Vars:** `TRELLO_ICS_URL`, `SCHULNETZ_ICS_URL`, `TZ`, `PORT`, `CACHE_TTL` (plus Caddy's `CALENDAR_SITE`, `CALENDAR_BASIC_AUTH_USER`, `CALENDAR_BASIC_AUTH_HASH`).
+
+---
+
+### 4.9 External & Test-Only Components
 * **`tuwunel` (external prod service):** Rust Matrix homeserver (RocksDB backend) running in its own Compose project and attached to `proxy-net` as `tuwunel:8008`.
 * **`tuwunel-mock` (`dev`/`test` profiles, [`tests/mock-tuwunel/`](./tests/mock-tuwunel/)):** Lightweight Python stdlib Matrix homeserver mock implementing login, room alias/member/power-level lookups, `/_matrix/client/versions`, `/account/whoami`, `m.direct`, `/createRoom`, `/send/m.room.message`, `/sync` (with simulated admin-room backup replies), and `/__admin/*` test controls.
 * **`test-runner` (`runner` profile, [`tests/integration/`](./tests/integration/)):** In-network pytest container attached to `homeserver_internal`, `prometheus_metrics`, and `nats_internal` that exercises all integration scenarios (`INT-*`) against the live container stack. See [`TESTING.md`](./TESTING.md).
@@ -316,7 +339,7 @@ sequenceDiagram
 
 ## 6. Prometheus Scrape Matrix
 
-All 8 jobs defined in [`Prometheus/prometheus.yml`](./Prometheus/prometheus.yml) (60s scrape interval):
+All 9 jobs defined in [`Prometheus/prometheus.yml`](./Prometheus/prometheus.yml) (60s scrape interval):
 
 | Job | Scrape Target & Path | Upstream Service | Notable Metrics |
 |---|---|---|---|
@@ -328,3 +351,4 @@ All 8 jobs defined in [`Prometheus/prometheus.yml`](./Prometheus/prometheus.yml)
 | `backup-worker` | `caddy:9100/metrics/backup` | `backup-worker:5003/metrics` | `backup_runs_total`, `backup_last_status`, `backup_last_success_timestamp_seconds`, `backup_last_duration_seconds` |
 | `matrix-adapter` | `caddy:9100/metrics/matrix-adapter` | `matrix-adapter:5002/metrics` | `matrix_adapter_nats_connected`, `matrix_adapter_notify_messages_total`, `matrix_adapter_backup_triggers_total` |
 | `nats` | `caddy:9100/metrics/nats` | `nats-exporter:7777/metrics` | `gnatsd_varz_*`, `jetstream_stream_*`, `jetstream_consumer_*` |
+| `ics-proxy` | `caddy:9100/metrics/ics-proxy` | `ics-proxy:8080/metrics` | `ics_proxy_http_requests_total`, `ics_proxy_cache_lookups_total`, `ics_proxy_upstream_fetches_total`, `ics_proxy_events_served`, `go_*`, `process_*` |

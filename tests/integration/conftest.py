@@ -26,18 +26,23 @@ import requests
 # Base URLs (in-network). The *.keinstein0.ch names resolve to the local
 # Caddy container via Docker DNS aliases; service names resolve directly.
 # ---------------------------------------------------------------------------
-CADDY_MATRIX_URL = "http://matrix.keinstein0.ch"  # Matrix client + S2S vhost
-CADDY_STATUS_URL = "http://status.keinstein0.ch"  # Gated Prometheus UI vhost
-CADDY_WWW_URL = "http://www.keinstein0.ch"        # Homepage + /api/status vhost
-GATEWAY_URL = "http://matrix-auth-gateway:5000"   # direct to the gateway
-PROMETHEUS_URL = "http://prometheus:9090"         # direct to Prometheus
-NATS_MONITOR_URL = "http://nats:8222"             # NATS HTTP monitoring endpoint
-NATS_EXPORTER_URL = "http://nats-exporter:7777"   # Prometheus NATS exporter sidecar
-NATS_HOST = "nats"                                # NATS client host (TCP 4222)
+CADDY_MATRIX_URL = "http://matrix.keinstein0.ch"      # Matrix client + S2S vhost
+CADDY_STATUS_URL = "http://status.keinstein0.ch"      # Gated Prometheus UI vhost
+CADDY_CALENDAR_URL = "http://calendar.keinstein0.ch"  # Basic-Auth ICS Proxy vhost
+CADDY_WWW_URL = "http://www.keinstein0.ch"            # Homepage + /api/status vhost
+GATEWAY_URL = "http://matrix-auth-gateway:5000"       # direct to the gateway
+PROMETHEUS_URL = "http://prometheus:9090"             # direct to Prometheus
+NATS_MONITOR_URL = "http://nats:8222"                 # NATS HTTP monitoring endpoint
+NATS_EXPORTER_URL = "http://nats-exporter:7777"       # Prometheus NATS exporter sidecar
+NATS_HOST = "nats"                                    # NATS client host (TCP 4222)
 NATS_PORT = 4222
-MATRIX_ADAPTER_URL = "http://matrix-adapter:5002" # Matrix <-> NATS adapter
-BACKUP_WORKER_URL = "http://backup-worker:5003"   # Restic backup worker
-MOCK_URL = "http://tuwunel:8008"                  # direct to the mock homeserver
+MATRIX_ADAPTER_URL = "http://matrix-adapter:5002"     # Matrix <-> NATS adapter
+BACKUP_WORKER_URL = "http://backup-worker:5003"       # Restic backup worker
+ICS_PROXY_URL = "http://ics-proxy:8080"               # Lightweight iCal proxy
+MOCK_URL = "http://tuwunel:8008"                      # direct to the mock homeserver
+
+# Deterministic Basic Auth credentials for calendar.keinstein0.ch (.env.test).
+CALENDAR_AUTH = ("caltest", "calpass")
 
 # Back-compat alias: most Caddy-fronted scenarios run through the www vhost.
 CADDY_URL = CADDY_WWW_URL
@@ -76,6 +81,7 @@ def stack():
     _wait_for(f"{NATS_EXPORTER_URL}/metrics", timeout=120)
     _wait_for(f"{MATRIX_ADAPTER_URL}/healthz", timeout=120)
     _wait_for(f"{BACKUP_WORKER_URL}/healthz", timeout=120)
+    _wait_for(f"{ICS_PROXY_URL}/health", timeout=120)
     # The matrix vhost serves client + S2S discovery; /login.html on www
     # is served by the homepage nginx container via Caddy.
     _wait_for(f"{CADDY_MATRIX_URL}/.well-known/matrix/client", timeout=120)

@@ -11,7 +11,7 @@ jobs:
   # Step 1: Lint & Static Analysis
   # ===========================================================================
   # Runs linters for all components within a single job:
-  # golangci-lint (Matrix Adapter, Backup Worker), flake8 + black
+  # golangci-lint (Matrix Adapter, Backup Worker, ICS Proxy), flake8 + black
   # (Auth Service), and svelte-check (Homepage).
   # eslint is deferred until an eslint config exists in the project.
   lint:
@@ -23,7 +23,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.26"
+          go-version: "1.27"
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -35,7 +35,7 @@ jobs:
         with:
           node-version: "24"
 
-      # --- Matrix Adapter & Backup Worker (Go) ---
+      # --- Matrix Adapter, Backup Worker & ICS Proxy (Go) ---
       - name: golangci-lint (Matrix Adapter)
         uses: golangci/golangci-lint-action@v7
         with:
@@ -48,6 +48,13 @@ jobs:
         with:
           version: latest
           working-directory: BackupWorker
+          args: --config .golangci.yml ./...
+
+      - name: golangci-lint (ICS Proxy)
+        uses: golangci/golangci-lint-action@v7
+        with:
+          version: latest
+          working-directory: IcsProxy
           args: --config .golangci.yml ./...
 
       # --- Auth Service (Python) ---
@@ -85,7 +92,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.26"
+          go-version: "1.27"
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -97,13 +104,17 @@ jobs:
         with:
           node-version: "24"
 
-      # --- Matrix Adapter & Backup Worker (Go) ---
+      # --- Matrix Adapter, Backup Worker & ICS Proxy (Go) ---
       - name: Go unit tests (Matrix Adapter)
         working-directory: MatrixAdapter
         run: go test -v -race ./...
 
       - name: Go unit tests (Backup Worker)
         working-directory: BackupWorker
+        run: go test -v -race ./...
+
+      - name: Go unit tests (ICS Proxy)
+        working-directory: IcsProxy
         run: go test -v -race ./...
 
       # --- Auth Service (Python) ---

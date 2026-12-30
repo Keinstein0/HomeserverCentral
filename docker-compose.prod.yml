@@ -30,6 +30,10 @@
 #   RESTIC_PASSWORD          Restic repository encryption password
 #   TUWUNEL_BACKUP_DIR       Host path to Tuwunel DB backups (mounted :ro)
 #   TUWUNEL_MEDIA_DIR        Host path to Tuwunel media dir (mounted :ro)
+#   TRELLO_ICS_URL           Upstream Trello iCal feed URL
+#   SCHULNETZ_ICS_URL        Upstream Schulnetz iCal feed URL
+#   CALENDAR_BASIC_AUTH_USER HTTP Basic Auth username for calendar.keinstein0.ch
+#   CALENDAR_BASIC_AUTH_HASH Bcrypt password hash for calendar.keinstein0.ch
 # =============================================================================
 
 services:
@@ -51,6 +55,8 @@ services:
       - caddy_config:/config
     environment:
       - CADDY_INGRESS_IP=${CADDY_INGRESS_IP:-}
+      - CALENDAR_BASIC_AUTH_USER=${CALENDAR_BASIC_AUTH_USER}
+      - CALENDAR_BASIC_AUTH_HASH=${CALENDAR_BASIC_AUTH_HASH}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks:
@@ -240,6 +246,30 @@ services:
         condition: service_healthy
     networks:
       - nats_internal
+      - homeserver_internal
+    restart: unless-stopped
+
+  # ============================================================
+  # ICS Proxy - Lightweight iCal filter/proxy (GHCR)
+  # ============================================================
+  # Minimal scratch container transforming upstream Trello & Schulnetz
+  # feeds for Apple Calendar / GNOME Calendar via calendar.keinstein0.ch.
+  ics-proxy:
+    image: ghcr.io/keinstein0/ics-proxy:latest
+    container_name: homeserver_ics-proxy
+    environment:
+      - PORT=8080
+      - TZ=${TZ:-Europe/Zurich}
+      - CACHE_TTL=${CACHE_TTL:-10m}
+      - TRELLO_ICS_URL=${TRELLO_ICS_URL}
+      - SCHULNETZ_ICS_URL=${SCHULNETZ_ICS_URL}
+    healthcheck:
+      test: ["CMD", "/icsproxy", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    networks:
       - homeserver_internal
     restart: unless-stopped
 
