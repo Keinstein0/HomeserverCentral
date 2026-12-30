@@ -169,6 +169,35 @@ services:
     restart: unless-stopped
 
   # ============================================================
+  # ICS Proxy - Lightweight iCal filter/proxy (Trello & Schulnetz)
+  # ============================================================
+  # Fetches upstream .ics feeds, caches them in memory, and serves
+  # /trello.ics, /schulnetz-lessons.ics, and /schulnetz-events.ics
+  # behind Caddy's calendar.keinstein0.ch Basic Auth gate.
+  # Defaults point to tuwunel-mock /__mock_ics/* for offline CI runs;
+  # set TRELLO_ICS_URL and SCHULNETZ_ICS_URL in .env for live feeds.
+  ics-proxy:
+    build:
+      context: ./IcsProxy
+      dockerfile: Dockerfile
+    container_name: ${COMPOSE_PROJECT_NAME:-homeserver}_ics-proxy
+    environment:
+      - PORT=8080
+      - TZ=${TZ:-Europe/Zurich}
+      - CACHE_TTL=${CACHE_TTL:-10m}
+      - TRELLO_ICS_URL=${TRELLO_ICS_URL:-http://tuwunel:8008/__mock_ics/trello.ics}
+      - SCHULNETZ_ICS_URL=${SCHULNETZ_ICS_URL:-http://tuwunel:8008/__mock_ics/schulnetz.ics}
+    healthcheck:
+      test: ["CMD", "/icsproxy", "-healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    networks:
+      - homeserver_internal
+    restart: unless-stopped
+
+  # ============================================================
   # Homepage - static frontend container (nginx, micro-frontend)
   # ============================================================
   # Serves the compiled SvelteKit static bundle via nginx (see
@@ -243,7 +272,10 @@ services:
       - AUTO_HTTPS=off
       - MATRIX_SITE=http://matrix.keinstein0.ch
       - STATUS_SITE=http://status.keinstein0.ch
+      - CALENDAR_SITE=http://calendar.keinstein0.ch
       - WWW_SITE=http://www.keinstein0.ch, http://localhost
+      - CALENDAR_BASIC_AUTH_USER=${CALENDAR_BASIC_AUTH_USER:-caltest}
+      - CALENDAR_BASIC_AUTH_HASH=${CALENDAR_BASIC_AUTH_HASH:-$$2a$$14$$jnmSYM8QSoW9r3tUxN7Hje.0Zs.PSjDrOxKb9adb0SQT8ptARVWha}
 
     # Docker's embedded DNS makes these production hostnames resolve to this
     # Caddy container inside homeserver_internal. The integration suite runs
@@ -254,6 +286,7 @@ services:
         aliases:
           - matrix.keinstein0.ch
           - status.keinstein0.ch
+          - calendar.keinstein0.ch
           - www.keinstein0.ch
       prometheus_metrics:
     depends_on:
